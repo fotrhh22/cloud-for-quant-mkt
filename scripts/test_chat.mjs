@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/app/api/chat/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const {generateJson,ChatError}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
 const {validatePlan,getChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
 const marker='test-key-not-a-real-secret';
@@ -14,11 +14,13 @@ assert(!isAllowedChatOrigin(new Request('https://quant-marketing-cloud.fotrhh22.
 assert(!isAllowedChatOrigin(new Request('http://localhost:3000/api/chat',{headers:{Origin:'null'}}),true));
 console.log('Local alias origins pass; foreign origins, mismatched ports and null origins fail.');
 
-for(const provider of ['gemini','openai','openrouter']){
- const value=await generateJson({provider,model:provider==='openrouter'?'google/test-model':'test-model',apiKey:marker},'System instruction',{question:'advertising'},100,async(url,options)=>{
+for(const provider of ['gemini','openai','claude']){
+ const value=await generateJson({provider,model:'test-model',apiKey:marker},'System instruction',{question:'advertising'},100,async(url,options)=>{
   assert(!url.includes(marker));assert(!options.body.includes(marker));assert(!JSON.parse(options.body).tools);
   assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);
-  const data=provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'not output'},{text:'{"answer":"ok"}'}]}}]}:{choices:[{finish_reason:'stop',message:{content:'{"answer":"ok"}'}}]};
+  const data=provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'not output'},{text:'{"answer":"ok"}'}]}}]}:provider==='claude'?{stop_reason:'end_turn',content:[{type:'text',text:'{"answer":"ok"}'}]}:{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"answer":"ok"}'}]}]};
+  if(provider==='claude'){assert.equal(options.headers['anthropic-version'],'2026-10-21');assert(url.includes('api.anthropic.com/v1/messages'));assert.equal(JSON.parse(options.body).system,'System instruction');}
+  if(provider==='openai'){assert(url.endsWith('/v1/responses'));assert.equal(JSON.parse(options.body).store,false);}
   return Response.json(data);
  });assert.equal(value.answer,'ok');
 }
@@ -29,6 +31,21 @@ for(const [code,message,expected] of [[400,'API key not valid. Please pass a val
 }
 assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
 console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
+const {listChatModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));
+for(const provider of ['gemini','openai','claude']){
+ let calls=0;
+ const models=await listChatModels(provider,marker,async(url,options)=>{
+  assert(!url.includes(marker));assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);calls++;
+  if(provider==='gemini')return Response.json(calls===1?{models:[{name:'models/gemini-test',displayName:'Gemini Test',supportedGenerationMethods:['generateContent']},{name:'models/gemini-test-image',supportedGenerationMethods:['generateContent']},{name:'models/gemini-embedding',supportedGenerationMethods:['embedContent']}],nextPageToken:'second'}:{models:[{name:'models/gemini-new',supportedGenerationMethods:['generateContent']}]});
+  if(provider==='claude')return Response.json(calls===1?{data:[{id:'claude-test',display_name:'Claude Test'}],has_more:true,last_id:'claude-test'}:{data:[{id:'claude-test-2',display_name:'Claude Test 2'}],has_more:false});
+  return Response.json({data:[{id:'gpt-test'},{id:'gpt-image-test'},{id:'text-embedding-test'},{id:'o3'},{id:'gpt-realtime'}]});
+ });
+ assert.equal(models.length,2);assert(!JSON.stringify(models).includes(marker));assert.equal(calls,provider==='openai'?1:2);
+}
+await assert.rejects(()=>listChatModels('openrouter',marker,async()=>{throw new Error('must not contact removed provider');}),e=>e.status===400);
+await assert.rejects(()=>listChatModels('claude',marker,async()=>Response.json({error:{message:marker}},{status:401})),e=>e.status===401&&!e.message.includes(marker));
+console.log('Dynamic model discovery, pagination, text-only filtering and removed-provider rejection passed.');
+
 const {GET,POST}=await import(pathToFileURL(path.resolve('.next/chat-tests/app/api/chat/route.mjs')));
 const savedGemini=process.env.GEMINI_API_KEY;
 delete process.env.GEMINI_API_KEY;
@@ -40,6 +57,13 @@ assert.equal((await post({}, {Origin:'https://other.example'})).status,403);
 assert.equal((await post({}, {'Content-Length':'50000'})).status,413);
 if(savedGemini)process.env.GEMINI_API_KEY=savedGemini;
 console.log('Chat API configuration, key requirement, same-origin and payload guards passed.');
+const {POST:modelsPOST}=await import(pathToFileURL(path.resolve('.next/chat-tests/app/api/chat/models/route.mjs')));
+const modelPost=(body,headers={})=>modelsPOST(new Request('http://localhost/api/chat/models',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)}));
+assert.equal((await modelPost({provider:'openrouter',apiKey:marker})).status,400);
+assert.equal((await modelPost({provider:'claude',apiKey:''})).status,400);
+assert.equal((await modelPost({}, {Origin:'https://other.example'})).status,403);
+console.log('Model-list endpoint validates provider, credentials and origin before calling upstream.');
+
 
 if(process.argv.includes('--live-db')){
  const {default:nextEnv}=await import('@next/env');nextEnv.loadEnvConfig(process.cwd());

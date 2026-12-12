@@ -1,10 +1,9 @@
 import { isAllowedChatOrigin } from '@/lib/chat-origin';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { ChatError, generateJson, type ModelConnection, type Provider } from '@/lib/chat-provider';
+import { ChatError, generateJson, providerNames, type ModelConnection, type Provider } from '@/lib/chat-provider';
 import { getChatContext, validatePlan } from '@/lib/chat-context';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store'};
-const providerNames=['gemini','openai','openrouter'];
 const localRequests=new Map<string,{count:number;until:number}>();
 async function allowRequest(request:Request){
  const ip=request.headers.get('cf-connecting-ip')??'local';

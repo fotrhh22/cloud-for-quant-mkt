@@ -1,4 +1,10 @@
-export type Provider = 'gemini' | 'openai' | 'openrouter';
+export const providerNames = ['gemini', 'openai', 'claude'] as const;
+export type Provider = typeof providerNames[number];
+export const CLAUDE_API_VERSION = '2026-10-21';
+export function providerHeaders(provider:Provider,apiKey:string):Record<string,string>{
+  if(!providerNames.includes(provider)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider and API key.');
+  return provider==='gemini'?{'x-goog-api-key':apiKey}:{Authorization:`Bearer ${apiKey}`,...(provider==='claude'?{'anthropic-version':CLAUDE_API_VERSION}:{})};
+}
 export type ModelConnection = {provider:Provider;model:string;apiKey:string};
 export class ChatError extends Error {
   constructor(public status:number, message:string){super(message);}
@@ -11,20 +17,36 @@ export async function generateJson(connection:ModelConnection, system:string, in
   const {provider,model,apiKey}=connection;
   if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(model)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider, model, and API key.');
   if(provider==='gemini'&&!/^[a-zA-Z0-9._-]+$/.test(model))throw new ChatError(400,'Invalid Gemini model name.');
-  const gemini=provider==='gemini';
-  const url=gemini?`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`:provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
-  const headers:Record<string,string>={'Content-Type':'application/json'};
-  if(gemini)headers['x-goog-api-key']=apiKey;else headers.Authorization=`Bearer ${apiKey}`;
+  const gemini=provider==='gemini';const claude=provider==='claude';
+  const url=gemini?`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`:claude?'https://api.anthropic.com/v1/messages':'https://api.openai.com/v1/responses';
+  const headers:Record<string,string>={'Content-Type':'application/json',...providerHeaders(provider,apiKey)};
   const prompt=JSON.stringify(input);
-  const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:maxTokens,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:{model,messages:[{role:'system',content:system},{role:'user',content:prompt}],...(provider==='openai'?{max_completion_tokens:maxTokens}:{max_tokens:maxTokens})};
+  const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:maxTokens,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:maxTokens}:{model,instructions:system,input:prompt,max_output_tokens:maxTokens,store:false};
   let response:Response;
   try{response=await request(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),cache:'no-store'});}
   catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}
+  await checkProviderResponse(response,provider);
+  const data=await response.json();
+  if(gemini){
+    const candidate=data.candidates?.[0];
+    if(candidate?.finishReason!=='STOP')throw new ChatError(502,'The model response was blocked or incomplete.');
+    return parseModelJson((candidate.content?.parts??[]).filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join(''));
+  }
+  if(claude){
+    if(data.stop_reason!=='end_turn')throw new ChatError(502,'The model response was incomplete.');
+    return parseModelJson((data.content??[]).filter((p:{type:string})=>p.type==='text').map((p:{text?:string})=>p.text??'').join(''));
+  }
+  if(data.status!=='completed')throw new ChatError(502,'The model response was incomplete.');
+  const text=(data.output??[]).flatMap((item:{content?:{type:string;text?:string}[]})=>item.content??[]).filter((p:{type:string})=>p.type==='output_text').map((p:{text?:string})=>p.text??'').join('');
+  return parseModelJson(text);
+}
+
+export async function checkProviderResponse(response:Response,provider:Provider){
   if(!response.ok){
     // Use upstream text only for classification. Never expose/log the raw body.
     const failure=await response.json().catch(()=>({}));
     const message=String(failure.error?.message??'').toLowerCase();
-    const reasons=(failure.error?.details??[]).map((d:{reason?:string})=>d.reason);
+    const reasons=(Array.isArray(failure.error?.details)?failure.error.details:[]).map((d:{reason?:string})=>d.reason);
     let reason='provider_unavailable';
     if(response.status===429)reason='quota_exceeded';
     else if(reasons.includes('API_KEY_INVALID')||/api key (?:not valid|invalid|expired)|invalid api key/.test(message))reason='invalid_api_key';
@@ -41,12 +63,4 @@ export async function generateJson(connection:ModelConnection, system:string, in
     if(reason==='invalid_request')throw new ChatError(400,'The provider rejected the request settings. Please try another compatible chat model.');
     throw new ChatError(502,'The model provider is temporarily unavailable. Please try again later.');
   }
-  const data=await response.json();
-  if(gemini){
-    const candidate=data.candidates?.[0];
-    if(candidate?.finishReason!=='STOP')throw new ChatError(502,'The model response was blocked or incomplete.');
-    return parseModelJson((candidate.content?.parts??[]).filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join(''));
-  }
-  if(data.choices?.[0]?.finish_reason!=='stop')throw new ChatError(502,'The model response was incomplete.');
-  return parseModelJson(data.choices?.[0]?.message?.content??'');
 }
