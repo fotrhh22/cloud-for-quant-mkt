@@ -1,0 +1,14 @@
+{
+  "school": 7,
+  "school_name": "Yale University / SOM",
+  "example_name": "Alex Burnap",
+  "example_url": "https://som.yale.edu/faculty-research/faculty-directory/alex-burnap",
+  "scope": "main",
+  "about": ".ckeditor",
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".node-teaser--publications",
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "교육/논문/Working Papers의 섹션 및 publication teaser 반복 항목."
+}

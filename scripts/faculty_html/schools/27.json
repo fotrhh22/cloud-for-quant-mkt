@@ -1,0 +1,14 @@
+{
+  "school": 27,
+  "school_name": "Pennsylvania State University / Smeal",
+  "example_name": "Arvind Rangaswamy",
+  "example_url": "https://smeal.psu.edu/directory/person/axr15",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "Next.js이지만 본문 SSR. Expertise/Education/Selected Publications HTML; 브라우저 필수 아님."
+}

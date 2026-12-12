@@ -1,0 +1,14 @@
+{
+  "school": 10,
+  "school_name": "University of California, Berkeley / Haas",
+  "example_name": "Ganesh Iyer",
+  "example_url": "https://haas.berkeley.edu/faculty/iyer-ganesh",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "faculty bio와 접힌 publications content가 HTML에 존재."
+}

@@ -1,0 +1,14 @@
+{
+  "school": 2,
+  "school_name": "University of Pennsylvania / Wharton",
+  "example_name": "Aviv Nevo",
+  "example_url": "https://marketing.wharton.upenn.edu/profile/anevo",
+  "scope": "main",
+  "about": ".wfp-tabbed-navigation-section--overview",
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".wfp-list--research",
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "WordPress 프로필의 Overview/Research 목록; 강의 섹션 제외."
+}

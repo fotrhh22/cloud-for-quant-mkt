@@ -1,0 +1,14 @@
+{
+  "school": 9,
+  "school_name": "New York University / Stern",
+  "example_name": "Anindya Ghose",
+  "example_url": "https://www.stern.nyu.edu/faculty/bio/anindya-ghose",
+  "scope": "main",
+  "about": null,
+  "education": "#section-academic-background",
+  "research_interests": "#section-research-interests",
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": "picture img",
+  "review_notes": "section-research-interests, section-academic-background, section-selected-publications."
+}

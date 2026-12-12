@@ -1,0 +1,14 @@
+{
+  "school": 4,
+  "school_name": "Stanford University / GSB",
+  "example_name": "Brett Gordon",
+  "example_url": "https://www.gsb.stanford.edu/faculty-research/faculty/brett-r-gordon",
+  "scope": "main",
+  "about": ".bio-content",
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".c-node-faculty__publications-content",
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "tab-1/tab-2와 연구 항목 HTML; Show More가 있다고 브라우저가 필요한 것은 아님."
+}

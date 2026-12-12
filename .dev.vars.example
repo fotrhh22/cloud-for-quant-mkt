@@ -1,0 +1,2 @@
+# Local Workers preview only. Real credentials remain in ignored .env.local.
+NEXTJS_ENV=development

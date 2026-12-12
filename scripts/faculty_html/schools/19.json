@@ -1,0 +1,14 @@
+{
+  "school": 19,
+  "school_name": "University of North Carolina at Chapel Hill / Kenan-Flagler",
+  "example_name": "Barry Bayus",
+  "example_url": "https://www.kenan-flagler.unc.edu/faculty/directory/barry-bayus",
+  "scope": "main",
+  "about": ".wysiwyg-content",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": ".bound-extrawide .image img",
+  "review_notes": "faculty-single-blocks에 제목 없는 소개; 학력은 소개 문장에 섞임. Areas of Expertise 분리."
+}

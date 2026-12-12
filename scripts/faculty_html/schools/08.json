@@ -1,0 +1,14 @@
+{
+  "school": 8,
+  "school_name": "Duke University / Fuqua",
+  "example_name": "Bill Boulding",
+  "example_url": "https://www.fuqua.duke.edu/faculty/william-boulding",
+  "scope": "#block-fuqua-content",
+  "about": ".field--name-field-bio",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "field--bio와 Teaching / Research Interests. 논문은 외부 소스 보완."
+}

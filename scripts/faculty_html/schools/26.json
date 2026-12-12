@@ -1,0 +1,14 @@
+{
+  "school": 26,
+  "school_name": "University of California, San Diego / Rady",
+  "example_name": "Karsten Hansen",
+  "example_url": "https://rady.ucsd.edu/faculty-research/faculty/karsten-hansen.html",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "profileTab의 Profile/Research Areas HTML. 학력/논문은 소개·CV 보완 가능."
+}

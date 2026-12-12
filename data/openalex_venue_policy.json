@@ -1,0 +1,1006 @@
+{
+  "version": 5,
+  "confirmed_on": "2026-12-11",
+  "journals": [
+    {
+      "name": "Marketing Science",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S163534328"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S163534328",
+          "display_name": "Marketing Science",
+          "issn_l": "0732-2399",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Marketing Research",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S119950638"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S119950638",
+          "display_name": "Journal of Marketing Research",
+          "issn_l": "0022-2437",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Marketing",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S142990027"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S142990027",
+          "display_name": "Journal of Marketing",
+          "issn_l": "0022-2429",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Quantitative Marketing and Economics",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4210206015"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4210206015",
+          "display_name": "Quantitative Marketing and Economics",
+          "issn_l": "1570-7156",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "International Journal of Research in Marketing",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S11810700"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S11810700",
+          "display_name": "International Journal of Research in Marketing",
+          "issn_l": "0167-8116",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Retailing",
+      "group": "marketing",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S159120381"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S159120381",
+          "display_name": "Journal of Retailing",
+          "issn_l": "0022-4359",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Management Science",
+      "group": "management_information_systems",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S33323087"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S33323087",
+          "display_name": "Management Science",
+          "issn_l": "0025-1909",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Information Systems Research",
+      "group": "management_information_systems",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S202812398"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S202812398",
+          "display_name": "Information Systems Research",
+          "issn_l": "1047-7047",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Economic Review",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S23254222"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S23254222",
+          "display_name": "American Economic Review",
+          "issn_l": "0002-8282",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Econometrica",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S95464858"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S95464858",
+          "display_name": "Econometrica",
+          "issn_l": "0012-9682",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Political Economy",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S95323914"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S95323914",
+          "display_name": "Journal of Political Economy",
+          "issn_l": "0022-3808",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Quarterly Journal of Economics",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S203860005"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S203860005",
+          "display_name": "The Quarterly Journal of Economics",
+          "issn_l": "0033-5533",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Review of Economic Studies",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S88935262"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S88935262",
+          "display_name": "The Review of Economic Studies",
+          "issn_l": "0034-6527",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Economic Review: Insights",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4210174288"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4210174288",
+          "display_name": "American Economic Review Insights",
+          "issn_l": "2640-205X",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Economic Journal: Microeconomics",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S96919139"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S96919139",
+          "display_name": "American Economic Journal Microeconomics",
+          "issn_l": "1945-7669",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Economic Journal: Applied Economics",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S42893225"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S42893225",
+          "display_name": "American Economic Journal Applied Economics",
+          "issn_l": "1945-7790",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "RAND Journal of Economics",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S34139249"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S34139249",
+          "display_name": "The RAND Journal of Economics",
+          "issn_l": "0741-6261",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "International Journal of Industrial Organization",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S183232449"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S183232449",
+          "display_name": "International Journal of Industrial Organization",
+          "issn_l": "0167-7187",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Industrial Economics",
+      "group": "economics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S99067594"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S99067594",
+          "display_name": "Journal of Industrial Economics",
+          "issn_l": "0022-1821",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of the American Statistical Association",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4394736638"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4394736638",
+          "display_name": "Journal of the American Statistical Association",
+          "issn_l": "0162-1459",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of the Royal Statistical Society Series B: Statistical Methodology",
+      "group": "statistics",
+      "aliases": [
+        "Journal of the Royal Statistical Society Series B (Statistical Methodology)",
+        "Journal of the Royal Statistical Society Series B Statistical Methodology"
+      ],
+      "source_ids": [
+        "https://openalex.org/S145009937"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S145009937",
+          "display_name": "Journal of the Royal Statistical Society Series B (Statistical Methodology)",
+          "issn_l": "1369-7412",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Annals of Statistics",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S119757635"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S119757635",
+          "display_name": "The Annals of Statistics",
+          "issn_l": "0090-5364",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Annals of Applied Statistics",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S112778392"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S112778392",
+          "display_name": "The Annals of Applied Statistics",
+          "issn_l": "1932-6157",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Biometrika",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S172180718"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S172180718",
+          "display_name": "Biometrika",
+          "issn_l": "0006-3444",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Computational and Graphical Statistics",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S76159266"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S76159266",
+          "display_name": "Journal of Computational and Graphical Statistics",
+          "issn_l": "1061-8600",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Bayesian Analysis",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S127898559"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S127898559",
+          "display_name": "Bayesian Analysis",
+          "issn_l": "1931-6690",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Statistical Science",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S12967704"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S12967704",
+          "display_name": "Statistical Science",
+          "issn_l": "0883-4237",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Statistica Sinica",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S23408671"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S23408671",
+          "display_name": "Statistica Sinica",
+          "issn_l": "1017-0405",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Psychometrika",
+      "group": "statistics",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S186480540"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S186480540",
+          "display_name": "Psychometrika",
+          "issn_l": "0033-3123",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Machine Learning Research",
+      "group": "machine_learning",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S118988714"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S118988714",
+          "display_name": "Journal of Machine Learning Research",
+          "issn_l": "1532-4435",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Transactions on Machine Learning Research",
+      "group": "machine_learning",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4393919742"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4393919742",
+          "display_name": "Transactions on machine learning research",
+          "issn_l": "2835-8856",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Machine Learning",
+      "group": "machine_learning",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S62148650"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S62148650",
+          "display_name": "Machine Learning",
+          "issn_l": "0885-6125",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Public Economics",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S199447588"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S199447588",
+          "display_name": "Journal of Public Economics",
+          "issn_l": "0047-2727",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Policy Analysis and Management",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S25370267"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S25370267",
+          "display_name": "Journal of Policy Analysis and Management",
+          "issn_l": "0276-8739",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Public Policy & Marketing",
+      "group": "policy_social_science",
+      "aliases": [
+        "Journal of Public Policy and Marketing"
+      ],
+      "source_ids": [
+        "https://openalex.org/S37376905"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S37376905",
+          "display_name": "Journal of Public Policy & Marketing",
+          "issn_l": "0743-9156",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Law and Economics",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4387283559",
+        "https://openalex.org/S998097505"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S998097505",
+          "display_name": "The Journal of Law and Economics",
+          "issn_l": "0022-2186",
+          "type": "journal"
+        },
+        {
+          "id": "https://openalex.org/S4387283559",
+          "display_name": "Journal of Law and Economics",
+          "issn_l": "2963-7937",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Law, Economics, and Organization",
+      "group": "policy_social_science",
+      "aliases": [
+        "Journal of Law Economics and Organization"
+      ],
+      "source_ids": [
+        "https://openalex.org/S4210168091"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4210168091",
+          "display_name": "The Journal of Law Economics and Organization",
+          "issn_l": "1465-7341",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Health Economics",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S166621295"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S166621295",
+          "display_name": "Journal of Health Economics",
+          "issn_l": "0167-6296",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Health Economics",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S145200904"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S145200904",
+          "display_name": "Health Economics",
+          "issn_l": "1057-9230",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Health Affairs",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S4210185023"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S4210185023",
+          "display_name": "Health Affairs",
+          "issn_l": "0278-2715",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Political Science Review",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S176007004"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S176007004",
+          "display_name": "American Political Science Review",
+          "issn_l": "0003-0554",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Journal of Political Science",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S90314269"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S90314269",
+          "display_name": "American Journal of Political Science",
+          "issn_l": "0092-5853",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Journal of Politics",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S95650557"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S95650557",
+          "display_name": "The Journal of Politics",
+          "issn_l": "0022-3816",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Sociological Review",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S157620343"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S157620343",
+          "display_name": "American Sociological Review",
+          "issn_l": "0003-1224",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "American Journal of Sociology",
+      "group": "policy_social_science",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S122471516"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S122471516",
+          "display_name": "American Journal of Sociology",
+          "issn_l": "0002-9602",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    }
+  ],
+  "conferences": [
+    {
+      "name": "NeurIPS",
+      "source_title_patterns": [
+        "Advances in Neural Information Processing Systems",
+        "Neural Information Processing Systems"
+      ]
+    },
+    {
+      "name": "ICML",
+      "source_title_patterns": [
+        "International Conference on Machine Learning"
+      ]
+    },
+    {
+      "name": "ICLR",
+      "source_title_patterns": [
+        "International Conference on Learning Representations"
+      ]
+    },
+    {
+      "name": "AISTATS",
+      "source_title_patterns": [
+        "International Conference on Artificial Intelligence and Statistics",
+        "Artificial Intelligence and Statistics"
+      ]
+    },
+    {
+      "name": "UAI",
+      "source_title_patterns": [
+        "Conference on Uncertainty in Artificial Intelligence",
+        "Uncertainty in Artificial Intelligence"
+      ]
+    },
+    {
+      "name": "KDD",
+      "source_title_patterns": [
+        "ACM SIGKDD",
+        "Knowledge Discovery and Data Mining"
+      ]
+    },
+    {
+      "name": "WWW",
+      "source_title_patterns": [
+        "The Web Conference",
+        "International World Wide Web Conference",
+        "International Conference on World Wide Web"
+      ]
+    },
+    {
+      "name": "WSDM",
+      "source_title_patterns": [
+        "Web Search and Data Mining"
+      ]
+    },
+    {
+      "name": "SIGIR",
+      "source_title_patterns": [
+        "Research and Development in Information Retrieval"
+      ]
+    },
+    {
+      "name": "RecSys",
+      "source_title_patterns": [
+        "ACM Conference on Recommender Systems",
+        "ACM Recommender Systems"
+      ]
+    },
+    {
+      "name": "ACM EC",
+      "source_title_patterns": [
+        "Economics and Computation",
+        "Electronic Commerce"
+      ]
+    },
+    {
+      "name": "AAAI",
+      "source_title_patterns": [
+        "AAAI Conference on Artificial Intelligence"
+      ]
+    },
+    {
+      "name": "IJCAI",
+      "source_title_patterns": [
+        "International Joint Conference on Artificial Intelligence",
+        "International Joint Conferences on Artificial Intelligence"
+      ]
+    },
+    {
+      "name": "ACL",
+      "source_title_patterns": [
+        "Annual Meeting of the Association for Computational Linguistics"
+      ]
+    },
+    {
+      "name": "EMNLP",
+      "source_title_patterns": [
+        "Empirical Methods in Natural Language Processing"
+      ]
+    },
+    {
+      "name": "FAccT",
+      "source_title_patterns": [
+        "Fairness Accountability and Transparency",
+        "Fairness, Accountability, and Transparency"
+      ]
+    }
+  ],
+  "rules": {
+    "date_restriction": null,
+    "working_papers": false,
+    "preprints": false,
+    "repositories_allowed": false,
+    "outside_allowlist": false,
+    "retracted_or_pulled": false,
+    "conference_workshops": false,
+    "conference_series_alone_sufficient": false,
+    "note": "Journal source IDs required. Conference source title must identify an approved conference; PMLR/ACM generic series alone do not qualify. All records retained for audit.",
+    "excluded_venue_policy": "45 core journals auto-include; 5 multidisciplinary journals require a cached AI include decision",
+    "author_lookup": "Prefer known Author IDs; fall back to printed author names when IDs are missing; no affiliation/homonym veto in this flow"
+  },
+  "conditional_journals": [
+    {
+      "name": "Science",
+      "group": "multidisciplinary",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S3880285"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S3880285",
+          "display_name": "Science",
+          "issn_l": "0036-8075",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Nature",
+      "group": "multidisciplinary",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S137773608"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S137773608",
+          "display_name": "Nature",
+          "issn_l": "0028-0836",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Proceedings of the National Academy of Sciences",
+      "group": "multidisciplinary",
+      "aliases": [
+        "Proceedings of the National Academy of Sciences of the United States of America"
+      ],
+      "source_ids": [
+        "https://openalex.org/S125754415"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S125754415",
+          "display_name": "Proceedings of the National Academy of Sciences",
+          "issn_l": "0027-8424",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Science Advances",
+      "group": "multidisciplinary",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S2737427234"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S2737427234",
+          "display_name": "Science Advances",
+          "issn_l": "2375-2548",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    },
+    {
+      "name": "Nature Human Behaviour",
+      "group": "multidisciplinary",
+      "aliases": [],
+      "source_ids": [
+        "https://openalex.org/S2764866340"
+      ],
+      "sources": [
+        {
+          "id": "https://openalex.org/S2764866340",
+          "display_name": "Nature Human Behaviour",
+          "issn_l": "2397-3374",
+          "type": "journal"
+        }
+      ],
+      "status": "resolved"
+    }
+  ],
+  "excluded_journals": [],
+  "conditional_ai_filter": {
+    "provider": "none",
+    "integration": "deterministic_text_rules",
+    "classifier_version": "marketing-text-v2",
+    "default": "include",
+    "unclassified_visible": true,
+    "identity_checks": false,
+    "missing_abstract": "include_only_if_title_has_existing_positive_signal",
+    "scope": "conditional journals only; core journal rules unchanged"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "school": 31,
+  "school_name": "Texas A&M University / Mays",
+  "example_name": "Alina Sorescu",
+  "example_url": "https://mays.tamu.edu/directory/alina-sorescu",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".details--publication",
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "WordPress details--publication 반복 카드. summary와 citation을 묶어서 수집."
+}

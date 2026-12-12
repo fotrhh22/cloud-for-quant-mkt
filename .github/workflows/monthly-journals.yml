@@ -1,0 +1,79 @@
+name: Monthly marketing journal refresh
+
+on:
+  schedule:
+    # First day of each month, 09:37 Asia/Seoul (00:37 UTC).
+    - cron: '37 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketing-journal-production-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Validate secrets
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          python - <<'PY'
+          import os
+          missing=[]
+          if not os.environ.get('OPENALEX_API_KEY'): missing.append('OPENALEX_API_KEY')
+          if not (os.environ.get('DATABASE_URL_DIRECT') or os.environ.get('DATABASE_URL')): missing.append('DATABASE_URL or DATABASE_URL_DIRECT')
+          if missing: raise SystemExit('Missing repository secrets: '+', '.join(missing))
+          print('Required secrets exist. Crossref does not require a key.')
+          PY
+      - name: Validate collection and incremental merge rules
+        run: |
+          python scripts/test_marketing_journals.py
+          python scripts/test_refresh_marketing_journals.py
+      - name: Collect, enrich, match and update Neon
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          PYTHONUNBUFFERED: '1'
+        run: python scripts/refresh_marketing_journals.py --execute --sync
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path('data/journal_refresh/last-run.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              if not p.exists():
+                  out.write('Journal worker did not start. Check setup and secrets.\n')
+              else:
+                  r=json.loads(p.read_text())
+                  out.write(f"## Marketing journals\nStatus: {r['status']}\n\nWindow: {r['window_start']} → {r['window_end']}\n\nStage: {r.get('stage','—')}\n\nArticles staged: {r.get('staged_articles','—')}\n\nNew articles: {r.get('new_articles','—')}\n\nNeon updated: {r['synced']}\n")
+                  for j in r.get('journals',[]):
+                      out.write(f"\n- {j['journal']}: {j['records']} records; missing abstract {j['missing']['abstract']}, keywords {j['missing']['keywords']}\n")
+          PY
+      - name: Retain status report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: journal-refresh-${{ github.run_id }}
+          path: data/journal_refresh/last-run.json
+          if-no-files-found: warn
+          retention-days: 14

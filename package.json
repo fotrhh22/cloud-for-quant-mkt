@@ -1,0 +1,33 @@
+{
+  "name": "quant-marketing-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "cf:build": "opennextjs-cloudflare build && node scripts/prepare_cloudflare.mjs",
+    "cf:preview": "node scripts/prepare_cloudflare.mjs --local && opennextjs-cloudflare preview",
+    "cf:check": "wrangler deploy --dry-run --outdir .open-next/dry-run",
+    "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "lucide-react": "latest",
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.0",
+    "@playwright/test": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "latest",
+    "wrangler": "4.173.1"
+  }
+}

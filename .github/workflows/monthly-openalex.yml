@@ -1,0 +1,91 @@
+name: Monthly OpenAlex refresh
+
+on:
+  schedule:
+    # UTC 00:17 on the first day = 09:17 Asia/Seoul.
+    - cron: '17 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      allow_large_drop:
+        description: 'Override paper-count drop guard after reviewing a failed run'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openalex-production-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Validate repository secrets
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          python - <<'PY'
+          import os
+          missing=[]
+          if not os.environ.get('OPENALEX_API_KEY'): missing.append('OPENALEX_API_KEY')
+          if not (os.environ.get('DATABASE_URL_DIRECT') or os.environ.get('DATABASE_URL')): missing.append('DATABASE_URL or DATABASE_URL_DIRECT')
+          if missing: raise SystemExit('Missing repository secrets: '+', '.join(missing))
+          print('Required secrets are configured; values are never printed.')
+          PY
+      - name: Validate publication and keyword rules
+        run: |
+          python scripts/test_openalex_research.py
+          python scripts/test_text_research_filter.py
+          python scripts/test_openalex_keyword_counts.py
+          python scripts/test_refresh_research.py
+      - name: Refresh all faculty from Neon baseline
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          PYTHONUNBUFFERED: '1'
+          ALLOW_LARGE_DROP: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_large_drop || false }}
+        run: |
+          args=(--all --refresh --sync --bootstrap-neon)
+          if [[ "$ALLOW_LARGE_DROP" == "true" ]]; then
+            args+=(--allow-large-drop)
+          fi
+          python scripts/refresh_research.py "${args[@]}"
+      - name: Write run summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path('data/refresh_runs/last-run.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+            if not p.exists():
+              out.write('Refresh did not reach the worker. Check setup/secrets steps.\n')
+            else:
+              r=json.loads(p.read_text());v=r.get('validation',{})
+              out.write(f"## OpenAlex refresh\nStatus: {r['status']}\n\nFaculty: {r.get('faculty_count','—')}\n\nNeon import completed: {r['synced']}\n\nResearch links: {v.get('before_links','—')} → {v.get('after_links','—')}\n")
+          PY
+      - name: Retain refresh report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: openalex-refresh-${{ github.run_id }}
+          path: data/refresh_runs/last-run.json
+          if-no-files-found: warn
+          retention-days: 14

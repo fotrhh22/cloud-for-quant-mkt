@@ -1,0 +1,14 @@
+{
+  "school": 33,
+  "school_name": "Indiana University Bloomington / Kelley",
+  "example_name": "Beth Fossen",
+  "example_url": "https://kelley.iu.edu/faculty-research/faculty-directory/profile.html?id=BFOSSEN",
+  "scope": "main",
+  "about": "#extendedBio",
+  "education": "#education",
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "고정 ID biography/education/selectedPublications. 학력과 관심분야 별도."
+}

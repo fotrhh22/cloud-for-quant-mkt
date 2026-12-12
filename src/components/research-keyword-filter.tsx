@@ -1,0 +1,9 @@
+'use client';
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import type { ResearchKeyword } from '@/lib/research-types';
+export default function ResearchKeywordFilter({options,selected,loading,onChange}:{options:ResearchKeyword[];selected:ResearchKeyword[];loading:boolean;onChange:(values:ResearchKeyword[])=>void}){
+ const [search,setSearch]=useState('');
+ const matches=options.filter(k=>k.name.toLowerCase().includes(search.trim().toLowerCase()));
+ return <div className="research-keyword-filter"><span className="research-filter-label">Keyword</span><details className="research-keyword-picker"><summary>Keywords{selected.length?` · ${selected.length} selected`:''}<span aria-hidden="true">⌄</span></summary><div className="research-keyword-menu"><input type="search" aria-label="Find research keywords" placeholder="Find a keyword…" value={search} onChange={e=>setSearch(e.target.value)}/><p className="keyword-options-note">Match any selected keyword · counts in current scope</p><div className="research-keyword-options" aria-label="Research keyword options" aria-busy={loading}>{loading?<p role="status">Loading keywords…</p>:matches.length?matches.slice(0,100).map(k=><label key={k.id}><input type="checkbox" checked={selected.some(v=>v.id===k.id)} disabled={selected.length>=30&&!selected.some(v=>v.id===k.id)} onChange={()=>onChange(selected.some(v=>v.id===k.id)?selected.filter(v=>v.id!==k.id):[...selected,k])}/><span>{k.name}</span><small>{k.count}</small></label>):<p>No matching keywords</p>}</div>{matches.length>100&&<p className="keyword-options-note">Top 100 shown. Search to find more.</p>}</div></details>{selected.length>0&&<div className="research-selected-keywords">{selected.map(k=><button key={k.id} onClick={()=>onChange(selected.filter(v=>v.id!==k.id))} aria-label={`Remove keyword ${k.name}`}>{k.name}<X size={12}/></button>)}</div>}</div>;
+}

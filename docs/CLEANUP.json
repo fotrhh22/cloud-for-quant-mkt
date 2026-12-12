@@ -1,0 +1,28 @@
+{
+  "removed_paths": [
+    "scripts/embedding_taxonomy.py",
+    "scripts/research_embedding_client.py",
+    "scripts/pilot_research_embeddings.py",
+    "scripts/rerun_research_embeddings.py",
+    "scripts/review_embedding_pilot.py",
+    "scripts/review_embedding_rerun.py",
+    "scripts/test_research_embeddings.py",
+    "scripts/audit_identity_reference_sources.py",
+    "scripts/extract_faculty_education.py",
+    "scripts/repair_cv_text.py",
+    "scripts/test_education_extraction.py",
+    "scripts/test_conditional_research_filter.py",
+    "data/embedding_pilot/",
+    "data/research_ai/identity_review/",
+    "scripts/__pycache__/",
+    "scripts/conditional_research_filter.py",
+    "data/keyword_taxonomy.json",
+    "data/research_ai/filter_spec.json"
+  ],
+  "renamed": {
+    "scripts/sync_research_ai_queue.py": "scripts/sync_publication_review.py"
+  },
+  "removed_bytes": 17671090,
+  "preserved": "raw faculty/CV/OpenAlex evidence; Neon; images/logos; environment credentials; compact experiment findings",
+  "replacement_gate": "scripts/publication_text_utils.py"
+}

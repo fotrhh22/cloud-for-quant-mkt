@@ -1,0 +1,14 @@
+{
+  "school": 32,
+  "school_name": "University of Illinois Urbana-Champaign / Gies",
+  "example_name": "Nathan Yang",
+  "example_url": "https://giesbusiness.illinois.edu/profile/nathan-yang",
+  "scope": "ilw-profile",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "Gies 본문에 학력·연구물 SSR. DigitalMeasures 자산이 있어도 McCombs API 어댑터가 필요한 것은 아님."
+}

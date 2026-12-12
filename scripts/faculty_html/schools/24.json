@@ -1,0 +1,14 @@
+{
+  "school": 24,
+  "school_name": "University of Maryland / Smith",
+  "example_name": "Bobby Zhou",
+  "example_url": "https://www.rhsmith.umd.edu/directory/bo-bobby-zhou",
+  "scope": "main",
+  "about": ".profile-bio",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "profile-bio와 research abstract details; 학력은 소개 문장에 존재할 수 있음."
+}

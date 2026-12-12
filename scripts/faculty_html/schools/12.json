@@ -1,0 +1,14 @@
+{
+  "school": 12,
+  "school_name": "University of California, Los Angeles / Anderson",
+  "example_name": "Anand Bodapati",
+  "example_url": "https://www.anderson.ucla.edu/faculty-and-research/marketing/faculty/bodapati",
+  "scope": "main",
+  "about": "#pane-tab-biography",
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".pub-wrap",
+  "work_region": "#pane-tab-publications",
+  "photo_selector": null,
+  "review_notes": "pane-tab-biography와 pane-tab-publications. DOI와 초록이 HTML에 존재하는 항목을 우선 수집."
+}

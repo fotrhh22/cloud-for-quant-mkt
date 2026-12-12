@@ -1,0 +1,30 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+__pycache__/
+.venv/
+data/raw/
+*.log
+*.tsbuildinfo
+test-results/
+playwright-report/
+data/journal_refresh/
+
+# Cloudflare local state and adapter output
+.open-next/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local collection artifacts and original image downloads (keep on disk).
+.DS_Store
+pic/
+data/*
+!data/openalex_venue_policy.json
+!data/faculty_directory_sources.json
+!data/faculty_asset_overrides.json
+!data/logo_layouts.json
+!data/university_logos.json

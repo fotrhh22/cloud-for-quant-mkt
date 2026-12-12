@@ -1,0 +1,14 @@
+{
+  "school": 35,
+  "school_name": "Boston University / Questrom",
+  "example_name": "Andrey Fradkin",
+  "example_url": "https://www.bu.edu/questrom/profiles/andrey-fradkin",
+  "scope": "main",
+  "about": ".wp-block-amp-profile-bio",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "wp-block-amp-profile-bio와 profile data 블록. 예전 소개/최신 직급 충돌은 출처별 보관."
+}

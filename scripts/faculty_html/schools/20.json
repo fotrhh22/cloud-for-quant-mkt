@@ -1,0 +1,14 @@
+{
+  "school": 20,
+  "school_name": "University of Southern California / Marshall",
+  "example_name": "Anthony Dukes",
+  "example_url": "https://www.marshall.usc.edu/personnel/anthony-dukes",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".research-list li.module",
+  "work_region": ".research-list",
+  "photo_selector": null,
+  "review_notes": "프로필은 HTML. research-details-wrap/research-desc에서 저자·게재처·초록; 뉴스와 강의 제외."
+}

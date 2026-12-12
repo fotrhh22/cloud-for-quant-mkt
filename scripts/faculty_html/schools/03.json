@@ -1,0 +1,14 @@
+{
+  "school": 3,
+  "school_name": "Northwestern University / Kellogg",
+  "example_name": "Anna Tuchman",
+  "example_url": "https://www.kellogg.northwestern.edu/academics-research/faculty/tuchman_anna/",
+  "scope": ".faculty-bio",
+  "about": ".faculty-bio__overview",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": ".faculty-bio__headshot img",
+  "review_notes": "faculty-bio overview와 accordion HTML. 접힌 항목도 원문에 존재."
+}

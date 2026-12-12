@@ -1,0 +1,14 @@
+{
+  "school": 34,
+  "school_name": "University of Arizona / Eller",
+  "example_name": "Bikram Ghosh",
+  "example_url": "https://eller.arizona.edu/people/bikram-ghosh",
+  "scope": "main",
+  "about": ".field--name-field-az-body",
+  "education": ".field--name-field-az-degrees",
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": ".field--name-field-az-media-image img",
+  "review_notes": "Drupal field-az-degrees와 Selected Publications; 소개는 제목 없는 본문도 확인."
+}

@@ -1,0 +1,14 @@
+{
+  "school": 22,
+  "school_name": "Washington University in St. Louis / Olin",
+  "example_name": "Baojun Jiang",
+  "example_url": "https://olin.washu.edu/faculty/baojun-jiang",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "Education/Research Interests/Selected Publications HTML. 디렉터리 AJAX와 교수 상세 수집은 구분."
+}

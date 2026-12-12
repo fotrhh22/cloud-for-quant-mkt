@@ -1,0 +1,14 @@
+{
+  "school": 18,
+  "school_name": "University of Washington / Foster",
+  "example_name": "Amin Sayedi",
+  "example_url": "https://foster.uw.edu/faculty-research/directory/amin-sayedi",
+  "scope": ".faculty-profile",
+  "about": null,
+  "education": ".faculty-profile__education-list",
+  "research_interests": ".faculty-profile-expertise",
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "faculty-profile 블록에 Education/Expertise/Selected Publications. 이름이 H1이 아닌 예외."
+}

@@ -1,0 +1,14 @@
+{
+  "school": 5,
+  "school_name": "Massachusetts Institute of Technology / Sloan",
+  "example_name": "Anya Shchetkina",
+  "example_url": "https://mitsloan.mit.edu/faculty/directory/anya-shchetkina",
+  "scope": ".page-profile-detail",
+  "about": ".page-profile-detail__biography-body-copy",
+  "education": null,
+  "research_interests": null,
+  "work_cards": ".publication",
+  "work_region": "#publications-chapter",
+  "photo_selector": null,
+  "review_notes": "biography-chapter/publications-chapter. 본문 학력과 키워드 라벨도 확인."
+}

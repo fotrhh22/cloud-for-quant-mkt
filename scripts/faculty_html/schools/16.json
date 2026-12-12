@@ -1,0 +1,14 @@
+{
+  "school": 16,
+  "school_name": "University of Rochester / Simon",
+  "example_name": "Ali Goli",
+  "example_url": "https://simon.rochester.edu/faculty/ali-goli",
+  "scope": "main",
+  "about": null,
+  "education": null,
+  "research_interests": ".field--name-field-dm-research-interests",
+  "work_cards": ".paragraph--type--dm-publications",
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "Drupal field-dm-research-interests와 dm-publications가 HTML에 존재; DigitalMeasures 표기만으로 API형으로 분류하지 않음."
+}

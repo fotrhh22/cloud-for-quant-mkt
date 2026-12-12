@@ -1,0 +1,14 @@
+{
+  "school": 25,
+  "school_name": "Purdue University / Daniels",
+  "example_name": "Ankit Sisodia",
+  "example_url": "https://business.purdue.edu/directory/bio.php?username=asisodia",
+  "scope": "main",
+  "about": "#bio",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "ROSTER 링크는 학과 목록이므로 동일 교수 Ankit Sisodia의 공식 bio.php?username=asisodia로 해석해 분석. 개별 페이지 HTTP 200."
+}

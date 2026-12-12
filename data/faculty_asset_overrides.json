@@ -1,0 +1,22 @@
+[
+  {
+    "school": 29,
+    "name": "Annie Shi",
+    "photo": {
+      "url": "/faculty-photos/annie-shi.jpg?v=f99f0fda6c",
+      "status": "provided",
+      "download_verified": true,
+      "sources": [
+        {
+          "url": null,
+          "evidence_file": "pic/luoyexin-shi-14081-3x4.jpg",
+          "method": "user_provided_file",
+          "checked_on": "2026-12-11"
+        }
+      ],
+      "expires_at": null,
+      "note": "Portrait supplied by the user; replaces incorrectly selected news image.",
+      "sha256": "f99f0fda6cc27e4dbf4e8ee9c5fa914751f3f7ef142ced43b760ca7fcd891460"
+    }
+  }
+]

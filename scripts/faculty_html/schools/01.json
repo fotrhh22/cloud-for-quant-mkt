@@ -1,0 +1,14 @@
+{
+  "school": 1,
+  "school_name": "University of Chicago / Booth",
+  "example_name": "Andreas Kraft",
+  "example_url": "https://www.chicagobooth.edu/faculty/directory/k/andreas-kraft",
+  "scope": "main",
+  "about": "#biography",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "Biography 블록. 학력은 About 문장에서도 추출; 연구물은 개인 사이트/OpenAlex 보완."
+}

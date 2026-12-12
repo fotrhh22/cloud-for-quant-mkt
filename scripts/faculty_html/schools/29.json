@@ -1,0 +1,14 @@
+{
+  "school": 29,
+  "school_name": "University of Florida / Warrington",
+  "example_name": "Amin Hosseininasab",
+  "example_url": "https://warrington.ufl.edu/directory/amin-hosseininasab",
+  "scope": "main",
+  "about": ".FacultyProfile__biography",
+  "education": null,
+  "research_interests": null,
+  "work_cards": null,
+  "work_region": null,
+  "photo_selector": null,
+  "review_notes": "FacultyProfile biography/credentials 블록, education 및 유형별 publication 리스트."
+}
