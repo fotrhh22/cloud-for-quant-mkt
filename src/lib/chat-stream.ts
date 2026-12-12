@@ -1,3 +1,4 @@
+import { ANSWER_SCHEMA, jsonOutput } from './chat-schema';
 import { ChatError, checkProviderResponse, parseModelJson, providerHeaders, requestWithRetry, type ModelConnection } from './chat-provider';
 import { readSse, partialAnswer } from './chat-events';
 
@@ -8,7 +9,7 @@ export async function streamAnswer(connection:ModelConnection,system:string,inpu
  const prompt=JSON.stringify(input);const gemini=provider==='gemini',claude=provider==='claude';
  if(gemini&&!/^[a-zA-Z0-9._-]+$/.test(model))throw new ChatError(400,'Invalid Gemini model name.');
  const url=gemini?`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`:claude?'https://api.anthropic.com/v1/messages':'https://api.openai.com/v1/responses';
- const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:3500,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:3500,stream:true}:{model,instructions:system,input:prompt,max_output_tokens:3500,store:false,stream:true};
+ const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:ANSWER_SCHEMA,maxOutputTokens:3500,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:3500,stream:true,...jsonOutput(provider,ANSWER_SCHEMA)}:{model,instructions:system,input:prompt,max_output_tokens:3500,store:false,stream:true,...jsonOutput(provider,ANSWER_SCHEMA)};
  const deadline=AbortSignal.timeout(60000);const abort=signal?AbortSignal.any([deadline,signal]):deadline;
  let response:Response;
  try{response=await requestWithRetry(url,{method:'POST',headers,body:JSON.stringify(body),signal:abort,cache:'no-store'},request);}catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}

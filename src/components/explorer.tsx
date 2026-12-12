@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import logoLayouts from '../../data/logo_layouts.json';
 import ResearchBrowser from './research-browser';
 import ChatMarkdown from './chat-markdown';
+import { chatConversation } from '@/lib/chat-history';
 import { readSse } from '@/lib/chat-events';
 import { familyModel } from '@/lib/chat-model-families';
 import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
@@ -159,9 +160,9 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
     const text=question.trim();if(!text||pending||chatRequest.current)return;
     const next=[...messages,{id:crypto.randomUUID(),role:'user' as const,text}];
     setMessages(next);setChatInput('');setPending(true);setChatStatus('Understanding your question…');
-    const controller=new AbortController();chatRequest.current=controller;
+    const controller=new AbortController();chatRequest.current=controller;const answerId=crypto.randomUUID();
     try{
-      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.availableModels?.find(model=>familyModel(model.name)===connection.model)?.id??connection.model,apiKey:connection.apiKey}:{}),messages:next.filter(m=>m.id!=='welcome').slice(-9).map(m=>({role:m.role,content:m.text.slice(0,6000)}))})});
+      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.availableModels?.find(model=>familyModel(model.name)===connection.model)?.id??connection.model,apiKey:connection.apiKey}:{}),messages:chatConversation(next)})});
       if(!response.ok){const data=await response.json();throw new Error(data.error||'Could not get an answer. Please try again.');}
       if(controller.signal.aborted)return;
       if(!response.headers.get('Content-Type')?.includes('text/event-stream')){
@@ -169,7 +170,7 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
        setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:data.text,facultyIds:data.facultyIds,papers:data.papers}]);
       }else{
        if(!response.body)throw new Error('The answer stream was empty. Please retry.');
-       const answerId=crypto.randomUUID();let created=false,finished=false,streamedText='',paintedAt=0;
+       let created=false,finished=false,streamedText='',paintedAt=0;
        for await(const frame of readSse(response.body)){
         if(controller.signal.aborted)return;
         const event=JSON.parse(frame);
@@ -178,14 +179,14 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
         if(event.type==='text'||event.type==='done'){
          streamedText=event.type==='done'?event.text:streamedText+(event.delta??'');
          const now=performance.now();if(event.type==='text'&&created&&now-paintedAt<50)continue;paintedAt=now;
-         const message:ChatMessage={id:answerId,role:'assistant',text:streamedText,...(event.type==='done'?{facultyIds:event.facultyIds,papers:event.papers}:{})};
+         const message:ChatMessage={id:answerId,role:'assistant',text:streamedText,status:event.type==='done'?'complete':'streaming',...(event.type==='done'?{facultyIds:event.facultyIds,papers:event.papers}:{})};
          if(!created){created=true;setMessages(m=>[...m,message]);}else setMessages(m=>m.map(item=>item.id===answerId?message:item));
          setChatStatus('');if(event.type==='done')finished=true;
         }
        }
        if(!finished)throw new Error('The answer was interrupted. Please retry.');
       }
-    }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
+    }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m.map(item=>item.id===answerId?{...item,status:'error' as const}:item),{id:crypto.randomUUID(),role:'assistant',status:'error',text:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
     finally{if(chatRequest.current===controller){chatRequest.current=null;setPending(false);}}
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}

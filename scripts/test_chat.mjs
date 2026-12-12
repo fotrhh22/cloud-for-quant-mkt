@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-stream.ts','src/lib/chat-events.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-stream.ts','src/lib/chat-events.ts','src/lib/chat-schema.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const {generateJson,ChatError,requestWithRetry}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
-const {validatePlan,getChatContext,compactChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
+const {validatePlan,getChatContext,compactChatContext,recentDateRange}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
 const marker='test-key-not-a-real-secret';
 const {isAllowedChatOrigin}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-origin.mjs')));
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
@@ -129,12 +129,12 @@ for(const provider of ['gemini','openai','claude']){
   const body=JSON.parse(options.body);
   let frames;
   if(provider==='gemini'){
-   assert(url.includes(':streamGenerateContent?alt=sse'));assert.equal(body.generationConfig.responseMimeType,'application/json');
+   assert(url.includes(':streamGenerateContent?alt=sse'));assert.equal(body.generationConfig.responseMimeType,'application/json');assert(body.generationConfig.responseJsonSchema.required.includes('answer'));
    frames=chunks.map((text,i)=>({candidates:[{content:{parts:[{thought:true,text:'private reasoning'},{text}]},...(i===chunks.length-1?{finishReason:'STOP'}:{})}]}));
   }else if(provider==='claude'){
-   assert.equal(body.stream,true);frames=[...chunks.map(text=>({type:'content_block_delta',delta:{type:'text_delta',text}})),{type:'message_delta',delta:{stop_reason:'end_turn'}},{type:'message_stop'}];
+   assert.equal(body.stream,true);assert.equal(body.output_config.format.type,'json_schema');assert.equal(body.output_config.format.schema.additionalProperties,false);frames=[...chunks.map(text=>({type:'content_block_delta',delta:{type:'text_delta',text}})),{type:'message_delta',delta:{stop_reason:'end_turn'}},{type:'message_stop'}];
   }else{
-   assert.equal(body.stream,true);assert.equal(body.store,false);frames=[...chunks.map(delta=>({type:'response.output_text.delta',delta})),{type:'response.completed',response:{status:'completed'}}];
+   assert.equal(body.stream,true);assert.equal(body.store,false);assert.equal(body.text.format.type,'json_schema');frames=[...chunks.map(delta=>({type:'response.output_text.delta',delta})),{type:'response.completed',response:{status:'completed'}}];
   }
   return sse(frames);
  });
@@ -176,3 +176,23 @@ try{
  const done=events.find(e=>e.type==='done');assert(done);assert(events.some(e=>e.type==='text'));assert.equal(events.filter(e=>e.type==='text').map(e=>e.delta).join(''),done.text);assert.deepEqual(done.facultyIds,['f']);assert.equal(done.papers.length,1);assert.equal(done.papers[0].ref,'P1');assert.equal(requests,2);
  console.log('Route streams status before the planner completes, performs exactly two model POSTs and no discovery GET, and filters unknown source IDs.');
 }finally{releasePlan();globalThis.fetch=originalFetch;delete globalThis.__chatTestContext;if(originalDatabase===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=originalDatabase;}
+
+const {PLAN_SCHEMA}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-schema.mjs')));
+for(const provider of ['claude','openai','gemini']){
+ await generateJson({provider,model:'test',apiKey:marker},'Plan',{},900,async(url,options)=>{
+  const body=JSON.parse(options.body);
+  if(provider==='claude')assert.deepEqual(body.output_config.format.schema,PLAN_SCHEMA);
+  if(provider==='openai')assert.deepEqual(body.text.format.schema,PLAN_SCHEMA);
+  if(provider==='gemini')assert.deepEqual(body.generationConfig.responseJsonSchema,PLAN_SCHEMA);
+  const json=JSON.stringify({faculty_queries:[],research_queries:['generative AI'],related_queries:['consumer decision'],kind:'recommendations',from_date:null,to_date:null});
+  return Response.json(provider==='claude'?{stop_reason:'end_turn',content:[{type:'text',text:json}]}:provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{text:json}]}}]}:{status:'completed',output:[{content:[{type:'output_text',text:json}]}]});
+ },undefined,PLAN_SCHEMA);
+}
+assert.deepEqual(recentDateRange('최근 3년간 생성형 AI','2026-12-12'),{from_date:'2023-12-12',to_date:'2026-12-12'});
+assert.deepEqual(recentDateRange('past 1 year','2024-02-29'),{from_date:'2023-02-28',to_date:'2024-02-29'});
+assert.deepEqual(recentDateRange('최근 0년간','2026-12-12'),{});
+assert.deepEqual(validatePlan({from_date:'2026-02-31',to_date:'bad'}),{faculty_queries:[],research_queries:[]});
+const {chatConversation}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-history.mjs')));
+assert.deepEqual(chatConversation([{id:'one',role:'user',text:'Old failed question'},{id:'two',role:'assistant',status:'error',text:'Unreadable response'},{id:'three',role:'user',text:'New question'}]),[{role:'user',content:'New question'}]);
+assert.deepEqual(chatConversation([{id:'one',role:'user',text:'Previous'},{id:'two',role:'assistant',status:'streaming',text:'Unfinished'},{id:'err',role:'assistant',status:'error',text:'Error'},{id:'three',role:'user',text:'Current'}]),[{role:'user',content:'Current'}]);
+console.log('All providers receive structured output schemas; recent-date windows are enforced; failed/partial answers do not contaminate later conversations.');

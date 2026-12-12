@@ -18,7 +18,7 @@ export type DirectoryData={universities:University[];faculty:Faculty[]};
 export const rankOptions=['Professor','Associate Professor','Assistant Professor'];
 export type Filters={query:string;keywords:string[];ranks:string[];universityIds:string[]};
 export const emptyFilters:Filters={query:'',keywords:[],ranks:[],universityIds:[]};
-export type ChatMessage={id:string;role:'user'|'assistant';text:string;papers?:{id:string;ref:string;title:string;url:string}[];facultyIds?:string[]};
+export type ChatMessage={id:string;role:'user'|'assistant';text:string;status?:'streaming'|'complete'|'error';papers?:{id:string;ref:string;title:string;url:string}[];facultyIds?:string[]};
 export function normalize(value:string){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[-–]/g,' ').trim();}
 export function createDirectoryTools(universities:University[],faculty:Faculty[]){
  const universityFor=(person:Faculty)=>universities.find(u=>u.id===person.universityId)!;
