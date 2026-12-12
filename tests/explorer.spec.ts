@@ -37,11 +37,11 @@ test('global rank filtering uses real faculty and resets safely',async({page})=>
  await page.getByRole('textbox',{name:'Search faculty',exact:true}).fill('절대매칭안됨');await expect(page.getByRole('heading',{name:'No matching faculty'})).toBeVisible();
 });
 test('global directory assistant and browser back preserve navigation',async({page})=>{
- await page.goto('/?university=u2');await expect(page.locator('.faculty-card').first()).toBeVisible();const before=await page.locator('.faculty-card').first().boundingBox();await page.getByRole('button',{name:'Open Research Assistant'}).click();await expect(page.getByRole('complementary',{name:'Research Assistant'})).toBeVisible();const after=await page.locator('.faculty-card').first().boundingBox();expect(after?.x).toBe(before?.x);expect(after?.width).toBe(before?.width);
+ await page.goto('/?university=u2');await expect(page.locator('.faculty-card').first()).toBeVisible();await expect(page.locator('.chat-launcher')).toHaveCount(0);await page.getByRole('button',{name:'AI Agent',exact:true}).click();await expect(page).toHaveURL(/\/agent$/);await expect(page.getByRole('region',{name:'AI Agent',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'Faculty browsing'})).toHaveCount(0);
  await page.getByRole('textbox',{name:'Ask about faculty or research'}).fill('Giovanni Compiani');await page.getByRole('button',{name:'Send question'}).click();await expect(page.locator('.chat-result')).toHaveCount(1);
  await page.locator('.chat-result>button').click();await expect(page.locator('.faculty-page')).toBeVisible();
  await expect(page.getByRole('button',{name:'Ask about this professor'})).toHaveCount(0);await page.getByRole('button',{name:'Back to results'}).click();
- await page.getByRole('button',{name:'Close chatbot'}).click();await page.getByRole('button',{name:'By Name / Keyword',exact:true}).click();
+ await expect(page).toHaveURL(/\/agent$/);await expect(page.locator('.chat-result')).toHaveCount(1);await page.getByRole('button',{name:'Faculty',exact:true}).click();await page.getByRole('button',{name:'By Name / Keyword',exact:true}).click();
  await page.locator('.faculty-card').first().click();await expect(page.locator('.faculty-page')).toBeVisible();await page.goBack();await expect(page.locator('.faculty-page')).toHaveCount(0);
 });
 
@@ -75,7 +75,7 @@ test('no aggregate keywords, bounded research scroll and global assistant scope'
  expect(await page.locator('.research-header').evaluate(el=>getComputedStyle(el).borderBottomStyle)).toBe('solid');
  await page.screenshot({path:'test-results/research-desktop.png'});
  await region.evaluate(el=>el.scrollTop=el.scrollHeight);expect(await region.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- await page.getByRole('button',{name:'Back to results'}).click();await page.getByRole('button',{name:'Open Research Assistant'}).click();await expect(page.locator('.chat-context')).toHaveCount(0);
+ await page.getByRole('button',{name:'Back to results'}).click();await page.getByRole('button',{name:'AI Agent',exact:true}).click();await expect(page.locator('.chat-context')).toHaveCount(0);
  await page.getByRole('textbox',{name:'Ask about faculty or research'}).fill('Anna Tuchman');await page.getByRole('button',{name:'Send question'}).click();await expect(page.locator('.chat-result')).toHaveCount(1);await expect(page.locator('.chat-result')).toContainText('Anna Tuchman');
 });
 
@@ -97,4 +97,14 @@ test('grounded biography appears above research on a shareable faculty page',asy
  const missing=catalog.faculty.find(f=>!existsSync(`data/faculty_profiles/${f.id}/profile-bio.json`))!;
  const missingResponse=await request.get(`/api/faculty/${missing.id}/profile`);expect(missingResponse.status()).toBe(200);expect((await missingResponse.json()).bio).toBeNull();
  await page.goto(`/faculty/${missing.id}`);await expect(page.locator('.faculty-page')).toBeVisible();await expect(page.locator('.bio-section')).toHaveCount(0);await expect(page.getByRole('heading',{name:'Research',exact:true})).toBeVisible();
+});
+
+
+test('AI Agent is a direct page and preserves its conversation across tab changes',async({page})=>{
+ await page.goto('/agent');await expect(page.getByRole('region',{name:'AI Agent',exact:true})).toBeVisible();await expect(page.locator('.chat-launcher,.chat-panel')).toHaveCount(0);
+ await page.getByRole('textbox',{name:'Ask about faculty or research'}).fill('How many faculty are listed?');await page.getByRole('button',{name:'Send question'}).click();await expect(page.getByRole('log')).toContainText('331');
+ await page.getByRole('button',{name:'Research',exact:true}).click();await expect(page.locator('.journal-card')).toHaveCount(6);
+ await page.getByRole('button',{name:'AI Agent',exact:true}).click();await expect(page.getByRole('log')).toContainText('331');
+ await page.getByRole('button',{name:'Clear chat',exact:true}).click();await expect(page.locator('.chat-message')).toHaveCount(1);
+ await page.reload();await expect(page).toHaveURL(/\/agent$/);await expect(page.getByRole('region',{name:'AI Agent',exact:true})).toBeVisible();await page.screenshot({path:'test-results/agent-desktop.png'});
 });

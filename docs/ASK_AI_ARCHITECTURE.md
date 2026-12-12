@@ -32,3 +32,9 @@ Responses reference server-validated faculty IDs and paper IDs/DOIs; UI links op
 ## Deployment
 
 Cloudflare Workers hosts the chat endpoint and Neon reads. The selected LLM provider key is a Worker Secret, separate from browser code and monthly collection jobs. Free hosting does not make LLM calls free. Actual Free-plan CPU compatibility must be checked after implementing and deploying the endpoint.
+
+## Dedicated agent page
+
+The main navigation now has Faculty / Research / AI Agent. `/agent` replaces the floating Ask AI launcher and drawer. The conversation stays in the Explorer session when switching tabs or opening a faculty result, and resets on reload. Mobile does not autofocus the composer or open the keyboard on entry. Recommendations still require the server/model connection described above; the current page clearly labels its directory lookup preview.
+
+The intended model context remains professor ID/name/university/rank, English Bio, paper ID/title/available abstract/journal/year, OpenAlex keyword IDs/names, professor–paper relations, and canonical faculty/paper links. Logos, photos, raw API responses, CV URLs, metadata audit fields, and duplicate translations are not model input by default.

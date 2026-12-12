@@ -6,7 +6,7 @@ import ResearchBrowser from './research-browser';
 import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio } from '@/lib/data';
 
-type Nav = { mode: 'university'|'keyword'|'research'; universityId: string|null; facultyId: string|null };
+type Nav = { mode: 'university'|'keyword'|'research'|'agent'; universityId: string|null; facultyId: string|null };
 const initialNav:Nav={mode:'university',universityId:null,facultyId:null};
 const initialMessage:ChatMessage={id:'welcome',role:'assistant',text:'Find faculty across all universities by name, university, or research keyword. Searches cover the full directory.'};
 
@@ -93,17 +93,16 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   const [universityQuery,setUniversityQuery]=useState('');
   const [universityFilters,setUniversityFilters]=useState<Filters>(emptyFilters);
   const [globalFilters,setGlobalFilters]=useState<Filters>(emptyFilters);
-  const [chatOpen,setChatOpen]=useState(false); const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
+  const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
   const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);
   const [mobileFilters,setMobileFilters]=useState(false); const [ready,setReady]=useState(false);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
-  const chatButton=useRef<HTMLButtonElement>(null);
 
   useEffect(()=>{
     function readLocation(){
       const p=new URLSearchParams(location.search);const pathId=location.pathname.match(/^\/faculty\/([^/]+)\/?$/)?.[1];
       const person=faculty.find(f=>f.id===(pathId??p.get('faculty')));
-      const mode=location.pathname==='/research'||p.get('mode')==='research'?'research':p.get('mode')==='keyword'?'keyword':'university';
+      const mode=location.pathname==='/agent'||p.get('mode')==='agent'?'agent':location.pathname==='/research'||p.get('mode')==='research'?'research':p.get('mode')==='keyword'?'keyword':'university';
       setGlobalFilters(emptyFilters);setUniversityFilters(emptyFilters);setUniversityQuery('');setMobileFilters(false);
       setNav({mode,universityId:universities.some(u=>u.id===p.get('university'))?p.get('university'):person?.universityId??null,facultyId:person?.id??null});
       const index=history.state?.qmIndex??0;setHistoryCursor(index);historyLimit.current=Math.max(historyLimit.current,index);
@@ -117,12 +116,12 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
     function closeOtherMenus(event:PointerEvent){document.querySelectorAll<HTMLDetailsElement>('.filter-dropdown[open]').forEach(el=>{if(!el.contains(event.target as Node))el.open=false;});}
     document.addEventListener('pointerdown',closeOtherMenus);return()=>document.removeEventListener('pointerdown',closeOtherMenus);
   },[]);
-  useEffect(()=>{if(chatOpen)chatField.current?.focus({preventScroll:true});},[chatOpen]);
+  useEffect(()=>{if(nav.mode==='agent'&&!nav.facultyId&&window.matchMedia('(min-width: 641px)').matches)chatField.current?.focus({preventScroll:true});},[nav.mode,nav.facultyId]);
   useEffect(()=>{if(ready)window.scrollTo({top:0,left:0,behavior:'instant'});},[nav.mode,nav.universityId,nav.facultyId,ready]);
 
   function viewUrl(next:Nav){
-    const params=new URLSearchParams();if(next.mode==='keyword')params.set('mode','keyword');if(next.mode==='research'&&next.facultyId)params.set('mode','research');if(next.universityId&&next.mode!=='research')params.set('university',next.universityId);
-    return `${next.facultyId?`/faculty/${next.facultyId}`:next.mode==='research'?'/research':'/'}${params.size?`?${params}`:''}`;
+    const params=new URLSearchParams();if(next.mode==='keyword')params.set('mode','keyword');if((next.mode==='research'||next.mode==='agent')&&next.facultyId)params.set('mode',next.mode);if(next.universityId&&(next.mode==='university'||next.mode==='keyword'))params.set('university',next.universityId);
+    return `${next.facultyId?`/faculty/${next.facultyId}`:next.mode==='research'?'/research':next.mode==='agent'?'/agent':'/'}${params.size?`?${params}`:''}`;
   }
   function navigate(next:Nav,filtersOverride?:Filters){
     setGlobalFilters(next.mode==='keyword'&&filtersOverride?filtersOverride:emptyFilters);
@@ -149,7 +148,6 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   const filterCount=currentFilters.keywords.length+currentFilters.ranks.length+currentFilters.universityIds.length;
   function openFaculty(id:string){navigate({...nav,facultyId:id});}
   function selectKeyword(keyword:string){navigate({...nav,mode:'keyword',facultyId:null},{...emptyFilters,keywords:[keyword]});}
-  function closeChat(){setChatOpen(false);chatButton.current?.focus();}
   function submitQuestion(question:string){
     const text=question.trim();if(!text||pending)return;
     setMessages(m=>[...m,{id:crypto.randomUUID(),role:'user',text}]);setChatInput('');setPending(true);
@@ -157,12 +155,18 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
+  const agentView = <section className="agent-page" aria-label="AI Agent"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>AI Agent</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">Directory preview</span></div>
+
+        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'AI Agent':'You'}</span><p>{m.text}</p>{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id)!;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Giovanni Compiani','Harvard','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&<div className="chat-thinking" role="status"><span/><span/><span/>Searching faculty directory</div>}</div>
+        <div className="chat-compose"><p><BookOpen size={12}/>Directory lookup available · Research recommendations coming soon</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={2} placeholder="Ask about a faculty member or university…" value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending}><Send size={18}/></button></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{if(timer.current)clearTimeout(timer.current);setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
+      </section>;
+
   return <>
-    <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>navigate(initialNav,emptyFilters)} aria-label="Quant Marketing Cloud home"><span className="brand-name">Quant Marketing</span><span className="brand-cloud">Cloud</span></button><div className="history-controls" aria-label="Page navigation"><button className="icon-button" aria-label="Go back" title="Go back" disabled={historyCursor===0} onClick={()=>history.back()}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Go forward" title="Go forward" disabled={historyCursor>=historyLimit.current} onClick={()=>history.forward()}><ChevronRight size={18}/></button></div><nav className="mode-switch" aria-label="Main navigation"><button className={nav.mode!=='research'||selectedFaculty?'active':''} aria-pressed={nav.mode!=='research'||!!selectedFaculty} onClick={()=>navigate(initialNav)}>Faculty</button><button className={nav.mode==='research'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='research'&&!selectedFaculty} onClick={()=>navigate({mode:'research',universityId:null,facultyId:null})}>Research</button></nav></div></header>
+    <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>navigate(initialNav,emptyFilters)} aria-label="Quant Marketing Cloud home"><span className="brand-name">Quant Marketing</span><span className="brand-cloud">Cloud</span></button><div className="history-controls" aria-label="Page navigation"><button className="icon-button" aria-label="Go back" title="Go back" disabled={historyCursor===0} onClick={()=>history.back()}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Go forward" title="Go forward" disabled={historyCursor>=historyLimit.current} onClick={()=>history.forward()}><ChevronRight size={18}/></button></div><nav className="mode-switch" aria-label="Main navigation"><button className={(nav.mode==='university'||nav.mode==='keyword')||selectedFaculty?'active':''} aria-pressed={(nav.mode==='university'||nav.mode==='keyword')||!!selectedFaculty} onClick={()=>navigate(initialNav)}>Faculty</button><button className={nav.mode==='research'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='research'&&!selectedFaculty} onClick={()=>navigate({mode:'research',universityId:null,facultyId:null})}>Research</button><button className={nav.mode==='agent'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='agent'&&!selectedFaculty} onClick={()=>navigate({mode:'agent',universityId:null,facultyId:null})}>AI Agent</button></nav></div></header>
     <div className="app-layout">
       <main id="main-content" className="main-content">
-        {nav.mode!=='research'&&!selectedFaculty&&<nav className="faculty-browse-tabs" aria-label="Faculty browsing"><button aria-pressed={nav.mode==='university'} onClick={()=>navigate({...initialNav,mode:'university'})}>By University</button><button aria-pressed={nav.mode==='keyword'} onClick={()=>navigate({...initialNav,mode:'keyword'})}>By Name / Keyword</button></nav>}
-        {selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='research'?<ResearchBrowser key={historyCursor} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
+        {(nav.mode==='university'||nav.mode==='keyword')&&!selectedFaculty&&<nav className="faculty-browse-tabs" aria-label="Faculty browsing"><button aria-pressed={nav.mode==='university'} onClick={()=>navigate({...initialNav,mode:'university'})} aria-label="By University"><span className="desktop-browse-label">By </span>University</button><button aria-pressed={nav.mode==='keyword'} onClick={()=>navigate({...initialNav,mode:'keyword'})} aria-label="By Name / Keyword"><span className="desktop-browse-label">By </span>Name / Keyword</button></nav>}
+        {selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='agent'?agentView:nav.mode==='research'?<ResearchBrowser key={historyCursor} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
           <div className="page-heading"><span className="eyebrow">THE RESEARCH DIRECTORY</span><h1>Explore Universities</h1><p>Discover quantitative marketing faculty, one university at a time.</p></div>
           <div className="university-search-row"><div className="search-field"><Search size={19}/><input aria-label="Search university" placeholder="Search university or business school" value={universityQuery} onChange={e=>setUniversityQuery(e.target.value)}/>{universityQuery&&<button className="icon-button" aria-label="Clear university search" onClick={()=>setUniversityQuery('')}><X size={16}/></button>}</div><span className="scope-label">{visibleUniversities.length} universities</span></div>
           {visibleUniversities.length?<div className="university-grid">{visibleUniversities.map(u=><button className="university-card" key={u.id} aria-label={`Explore ${u.name}`} onClick={()=>{setUniversityFilters(emptyFilters);navigate({...nav,universityId:u.id},emptyFilters);}}><Logo university={u}/><div><h2>{u.name}</h2><p>{u.shortName}</p></div><ChevronLeft className="university-enter" size={17}/></button>)}</div>:<Empty title="No universities found" text="Try a university name or business school, such as Booth or Stanford." onReset={()=>setUniversityQuery('')}/>}
@@ -179,15 +183,11 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
           <div className="results-bar"><p aria-live="polite"><strong>{results.length}</strong> {results.length===1?'faculty member':'faculty members'}<span className="results-divider"/>Collected profiles</p>{(filterCount>0||currentFilters.query)&&<button className="text-button" onClick={()=>setFilters(emptyFilters)}><RotateCcw size={13}/>Clear filters</button>}</div>
           {results.length?<div className="faculty-grid">{results.map(f=><FacultyCard key={f.id} person={f} university={universityFor(f)} global={nav.mode==='keyword'} onOpen={()=>openFaculty(f.id)}/>)}</div>:<Empty title="No matching faculty" text="Try another keyword or remove a filter. Keywords in one filter match any selection; different filters must all match." onReset={()=>setFilters(emptyFilters)}/>}
         </>}
-        <footer className="page-footer"><span><span className="sample-dot"/>{nav.mode==='research'&&!selectedFaculty?'Collected journal library':'Collected faculty directory'}</span><span>{nav.mode==='research'?'Journal publications · Linked faculty':'Official profiles · Research & publications'}</span></footer>
+        {nav.mode!=='agent'&&<footer className="page-footer"><span><span className="sample-dot"/>{nav.mode==='research'&&!selectedFaculty?'Collected journal library':'Collected faculty directory'}</span><span>{nav.mode==='research'?'Journal publications · Linked faculty':'Official profiles · Research & publications'}</span></footer>}
       </main>
-      {chatOpen&&<aside className="chat-panel" aria-label="Research Assistant" onKeyDown={e=>{if(e.key==='Escape')closeChat();}}><div className="chat-header"><div><span className="eyebrow">YOUR RESEARCH COMPANION</span><h2>Research Assistant</h2></div><button className="icon-button" onClick={closeChat} aria-label="Close chatbot"><X size={21}/></button></div><div className="chat-scope"><span className="scope-badge">All universities</span><span>Directory lookup</span></div>
 
-        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'Research Assistant':'You'}</span><p>{m.text}</p>{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id)!;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Giovanni Compiani','Harvard','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&<div className="chat-thinking" role="status"><span/><span/><span/>Searching faculty directory</div>}</div>
-        <div className="chat-compose"><p><BookOpen size={12}/>Directory responses · Research AI pending</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={2} placeholder="Ask about faculty or research…" value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending}><Send size={18}/></button></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{if(timer.current)clearTimeout(timer.current);setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
-      </aside>}
     </div>
-    {!chatOpen&&<button ref={chatButton} className="chat-launcher" onClick={()=>setChatOpen(true)} aria-label="Open Research Assistant"><MessageSquare size={18}/>Ask AI<span className="launcher-dot"/></button>}
+
   </>;
 }
 
