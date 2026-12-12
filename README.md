@@ -4,7 +4,7 @@
 
 키워드는 원래 OpenAlex ID별 등장 논문 수의 단순 합이다. 임베딩·공통 주제/방법론 분류·별도 CV 학력 추출 UI는 사용하지 않는다. 교수별 키워드 종합은 화면에서 숨기고, 논문별 키워드만 표시한다. Research 목록은 고정 높이 상자에서 내부 스크롤한다.
 
-AI Agent는 상단의 독립 탭과 `/agent` 페이지로 제공한다. 현재는 규칙 기반 조회이며 실제 LLM 연결은 후속 작업이다. 현재 화면에 범위를 묶지 않고 전체 교수 대상 관심사 fit·관련 연구 추천을 목표로 한다. Bio는 Google 검색 grounding, 최근 연구 요약은 OpenAlex 자료로 분리한다.
+AI Agent는 상단의 독립 탭과 `/agent` 페이지로 제공한다. 기본 Gemini 또는 사용자 API 키(Gemini·OpenAI·OpenRouter)로 저장된 Bio·논문·초록·키워드를 검색해 답변한다. 기본 연결은 서버의 GEMINI_API_KEY가 필요하다. 현재 화면에 범위를 묶지 않고 전체 교수 대상 관심사 fit·관련 연구 추천을 목표로 한다. Bio는 Google 검색 grounding, 최근 연구 요약은 OpenAlex 자료로 분리한다.
 
 ```sh
 npm install

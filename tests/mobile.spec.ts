@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { mockChat } from './chat-mock';
 import { readFileSync } from 'node:fs';
-const catalog=JSON.parse(readFileSync('data/faculty_catalog.json','utf8')) as {faculty:{university_id:string;rank:string}[]};
+const catalog=JSON.parse(readFileSync('data/faculty_catalog.json','utf8')) as {faculty:{id:string;name:string;university_id:string;rank:string}[]};
+test.beforeEach(async({page})=>{await mockChat(page,catalog.faculty);});
 test('mobile real profiles, filters and chat fit the viewport',async({page})=>{
  await page.route('**/*',route=>route.request().resourceType()==='image'&&!new URL(route.request().url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)?route.abort():route.continue());
  await page.goto('/?university=u1');await page.getByRole('button',{name:'Filters',exact:true}).click();await page.locator('summary').filter({hasText:'Rank'}).click();

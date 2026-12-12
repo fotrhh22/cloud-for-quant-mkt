@@ -2,9 +2,9 @@
 
 ## Recommended connection
 
-Use the website's server endpoint with LLM function calling. MCP is optional and becomes useful when exposing the same tools to external MCP clients. It is not required for the built-in chatbot, and does not itself retrieve or index the database.
+The implemented endpoint uses a model-produced JSON search plan and parameterized server-side SQL. MCP is optional for external clients; it is not required for this chatbot.
 
-Flow: browser chat → server `/api/chat` → model tool request → validated read-only Neon query → selected records → grounded answer with faculty/paper links. This is a plan; the current chatbot still uses the local directory lookup demo.
+Flow: browser chat → server `/api/chat` → JSON search plan → validated read-only Neon queries → selected records → grounded answer with faculty/paper links. The old rule-based demo has been removed.
 
 ## Scope
 
@@ -12,7 +12,7 @@ All universities and faculty; current affiliations/ranks; saved English/Korean b
 
 A saved CV or website URL provides a link, not the document's full content. CV/PDF and external website text are available to the model only if separately retrieved and parsed. An absent abstract or biography is not a license to infer its content.
 
-## Initial read-only tools
+## Possible future function-calling tools
 
 - `search_faculty(query, university_ids?, ranks?, keyword_ids?, limit?)`
 - `get_faculty_profile(faculty_id)` including stored Bio and reference links
@@ -31,10 +31,32 @@ Responses reference server-validated faculty IDs and paper IDs/DOIs; UI links op
 
 ## Deployment
 
-Cloudflare Workers hosts the chat endpoint and Neon reads. The selected LLM provider key is a Worker Secret, separate from browser code and monthly collection jobs. Free hosting does not make LLM calls free. Actual Free-plan CPU compatibility must be checked after implementing and deploying the endpoint.
+Cloudflare Workers hosts the chat endpoint and Neon reads. The default Gemini key is a Worker Secret. Visitor-provided keys are request-scoped and not stored; monthly collection jobs remain separate. Free hosting does not make LLM calls free. Actual Free-plan CPU compatibility must be checked after implementing and deploying the endpoint.
 
 ## Dedicated agent page
 
 The main navigation now has Faculty / Research / AI Agent. `/agent` replaces the floating Ask AI launcher and drawer. The conversation stays in the Explorer session when switching tabs or opening a faculty result, and resets on reload. Mobile does not autofocus the composer or open the keyboard on entry. Recommendations still require the server/model connection described above; the current page clearly labels its directory lookup preview.
 
 The intended model context remains professor ID/name/university/rank, English Bio, paper ID/title/available abstract/journal/year, OpenAlex keyword IDs/names, professor–paper relations, and canonical faculty/paper links. Logos, photos, raw API responses, CV URLs, metadata audit fields, and duplicate translations are not model input by default.
+
+## Implemented provider connection
+
+`/api/chat` now supports two connection modes:
+
+- `default`: server-only `GEMINI_API_KEY`, with `GEMINI_CHAT_MODEL` defaulting to `gemini-3.8-flash`. The user explicitly selected the existing Bio-generation key; this is not a claim of free API billing.
+- `custom`: the visitor selects Gemini, OpenAI, or OpenRouter and supplies a compatible text/chat model and personal API key. The key is kept only in React memory for the current tab and sent over HTTPS with each request. It is never persisted to Neon, browser storage, logs, or conversation prompts. Infisical and login are not connected yet.
+
+The client has no server-key fallback. `GET /api/chat` reports only default availability/model; API keys are never returned. On Cloudflare, `GEMINI_API_KEY` must be a runtime Worker Secret. A local `.env` key is deliberately removed from the deployable bundle by the existing build script, so pushing code alone does not configure the production key.
+
+Each question uses at most two model requests with no Google Search: first a bounded JSON search plan (short English topics/name queries, resolving conversation follow-ups), then a database-grounded answer. Parameterized SQL searches all faculty biographies/publications and the six-journal archive. The server limits results, deduplicates papers, merges faculty links, supplies exact directory totals, and validates returned faculty/reference IDs against retrieved records. Citation links come from stored data; no logos, photos, CV documents, audit payloads, or Korean Bio duplicates are sent to the model. Retrieval is lexical rather than an exhaustive semantic ranking; short English phrase generation improves multilingual queries but does not guarantee recall.
+
+Provider endpoints are fixed to Google/OpenAI/OpenRouter. API error responses are mapped to safe messages; keys and raw upstream/database errors are not echoed. Body/message/model limits and same-origin checks apply. The native Workers `AI_RATE_LIMITER` binding allows approximately six requests per minute per source IP/location; this is abuse reduction, not a strict global spending cap. Local Next.js uses an in-memory development fallback. Free Worker CPU limits still require deployment measurements; no additional production display verification was requested.
+
+Test without paid model calls:
+
+```sh
+node scripts/test_chat.mjs
+node scripts/test_chat.mjs --live-db
+```
+
+Browser regression tests mock `/api/chat` so they never make paid LLM calls. Live model checks must be explicitly selected; no background calls or automatic provider fallback are used.

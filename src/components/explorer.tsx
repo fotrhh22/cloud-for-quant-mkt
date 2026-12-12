@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import logoLayouts from '../../data/logo_layouts.json';
 import ResearchBrowser from './research-browser';
+import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
 import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio } from '@/lib/data';
 
 type Nav = { mode: 'university'|'keyword'|'research'|'agent'; universityId: string|null; facultyId: string|null };
 const initialNav:Nav={mode:'university',universityId:null,facultyId:null};
-const initialMessage:ChatMessage={id:'welcome',role:'assistant',text:'Find faculty across all universities by name, university, or research keyword. Searches cover the full directory.'};
+const initialMessage:ChatMessage={id:'welcome',role:'assistant',text:'Describe your research interests, ask about a professor, or find related papers. Answers use the biographies and research collected across all universities.'};
 
 type LogoLayout={viewBox:string;imageWidth:number;imageHeight:number;widthPercent:number;heightPercent:number;sha256:string};
 function Logo({university,small=false}:{university:University;small?:boolean}) {
@@ -87,16 +88,18 @@ function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;u
 }
 
 export default function Explorer({universities,faculty,initialFacultyId=null,initialMode='university'}:DirectoryData&{initialFacultyId?:string|null;initialMode?:Nav['mode']}) {
-  const {universityFor,filterFaculty,sampleAnswer}=useMemo(()=>createDirectoryTools(universities,faculty),[universities,faculty]);
+  const {universityFor,filterFaculty}=useMemo(()=>createDirectoryTools(universities,faculty),[universities,faculty]);
   const [nav,setNav]=useState<Nav>({...initialNav,mode:initialMode,facultyId:initialFacultyId});
   const [historyCursor,setHistoryCursor]=useState(0);const historyLimit=useRef(0);
   const [universityQuery,setUniversityQuery]=useState('');
   const [universityFilters,setUniversityFilters]=useState<Filters>(emptyFilters);
   const [globalFilters,setGlobalFilters]=useState<Filters>(emptyFilters);
   const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
+  const [connection,setConnection]=useState<AgentConnection>(defaultAgentConnection);
+  const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState('gemini-3.8-flash');
   const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);
   const [mobileFilters,setMobileFilters]=useState(false); const [ready,setReady]=useState(false);
-  const timer=useRef<ReturnType<typeof setTimeout>|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
+  const chatRequest=useRef<AbortController|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
 
   useEffect(()=>{
     function readLocation(){
@@ -110,12 +113,13 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
     if(history.state?.qmIndex===undefined)history.replaceState({...history.state,qmIndex:0},'');
     const oldRestoration=history.scrollRestoration;history.scrollRestoration='manual';
     readLocation();setReady(true);window.addEventListener('popstate',readLocation);
-    return()=>{history.scrollRestoration=oldRestoration;window.removeEventListener('popstate',readLocation);if(timer.current)clearTimeout(timer.current);};
+    return()=>{history.scrollRestoration=oldRestoration;window.removeEventListener('popstate',readLocation);chatRequest.current?.abort();};
   },[]);
   useEffect(()=>{
     function closeOtherMenus(event:PointerEvent){document.querySelectorAll<HTMLDetailsElement>('.filter-dropdown[open]').forEach(el=>{if(!el.contains(event.target as Node))el.open=false;});}
     document.addEventListener('pointerdown',closeOtherMenus);return()=>document.removeEventListener('pointerdown',closeOtherMenus);
   },[]);
+  useEffect(()=>{if(nav.mode!=='agent')return;const controller=new AbortController();fetch('/api/chat',{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then(data=>{setDefaultAvailable(data.defaultAvailable);setDefaultModel(data.defaultModel);}).catch(()=>{});return()=>controller.abort();},[nav.mode]);
   useEffect(()=>{if(nav.mode==='agent'&&!nav.facultyId&&window.matchMedia('(min-width: 641px)').matches)chatField.current?.focus({preventScroll:true});},[nav.mode,nav.facultyId]);
   useEffect(()=>{if(ready)window.scrollTo({top:0,left:0,behavior:'instant'});},[nav.mode,nav.universityId,nav.facultyId,ready]);
 
@@ -148,17 +152,26 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   const filterCount=currentFilters.keywords.length+currentFilters.ranks.length+currentFilters.universityIds.length;
   function openFaculty(id:string){navigate({...nav,facultyId:id});}
   function selectKeyword(keyword:string){navigate({...nav,mode:'keyword',facultyId:null},{...emptyFilters,keywords:[keyword]});}
-  function submitQuestion(question:string){
-    const text=question.trim();if(!text||pending)return;
-    setMessages(m=>[...m,{id:crypto.randomUUID(),role:'user',text}]);setChatInput('');setPending(true);
-    timer.current=setTimeout(()=>{setMessages(m=>[...m,{id:crypto.randomUUID(),...sampleAnswer(text)}]);setPending(false);},450);
+  async function submitQuestion(question:string){
+    const text=question.trim();if(!text||pending||chatRequest.current)return;
+    const next=[...messages,{id:crypto.randomUUID(),role:'user' as const,text}];
+    setMessages(next);setChatInput('');setPending(true);
+    const controller=new AbortController();chatRequest.current=controller;
+    try{
+      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.model,apiKey:connection.apiKey}:{}),messages:next.filter(m=>m.id!=='welcome').slice(-9).map(m=>({role:m.role,content:m.text.slice(0,6000)}))})});
+      const data=await response.json();
+      if(controller.signal.aborted)return;
+      if(!response.ok)throw new Error(data.error||'Could not get an answer. Please try again.');
+      setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:data.text,facultyIds:data.facultyIds,papers:data.papers}]);
+    }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
+    finally{if(chatRequest.current===controller){chatRequest.current=null;setPending(false);}}
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
-  const agentView = <section className="agent-page" aria-label="AI Agent"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>AI Agent</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">Directory preview</span></div>
-
-        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'AI Agent':'You'}</span><p>{m.text}</p>{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id)!;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Giovanni Compiani','Harvard','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&<div className="chat-thinking" role="status"><span/><span/><span/>Searching faculty directory</div>}</div>
-        <div className="chat-compose"><p><BookOpen size={12}/>Directory lookup available · Research recommendations coming soon</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={2} placeholder="Ask about a faculty member or university…" value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending}><Send size={18}/></button></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{if(timer.current)clearTimeout(timer.current);setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
+  const agentView = <section className="agent-page" aria-label="AI Agent"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>AI Agent</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">{connection.mode==='default'?'Gemini':'Your API key'}</span></div>
+        <AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/>
+        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'AI Agent':'You'}</span><p>{m.text}</p>{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&<div className="chat-thinking" role="status"><span/><span/><span/>Searching research and preparing an answer</div>}</div>
+        <div className="chat-compose"><p><BookOpen size={12}/>Answers use collected Bio, papers, abstracts, and keywords</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={2} placeholder="Ask about faculty, research interests, or a paper…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
       </section>;
 
   return <>

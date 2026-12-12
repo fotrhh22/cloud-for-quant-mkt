@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { mockChat } from './chat-mock';
 import { readFileSync, existsSync } from 'node:fs';
 type CatalogFaculty={id:string;name:string;university_id:string;rank:string;assets:{cv:{url:string}|null;personal_website:{url:string}|null};keywords:{id:string;name:string;count:number}[];research_works:{id:string;openalex_keywords?:{id:string;display_name:string}[]}[]};
 const catalog=JSON.parse(readFileSync('data/faculty_catalog.json','utf8')) as {faculty:CatalogFaculty[]};
 const chicago=catalog.faculty.filter(f=>f.university_id==='u1');
 const compiani=catalog.faculty.find(f=>f.name==='Giovanni Compiani')!;
 test.beforeEach(async({page})=>{
+ await mockChat(page,catalog.faculty);
  await page.route('**/*',route=>route.request().resourceType()==='image'&&!new URL(route.request().url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)?route.abort():route.continue());
 });
 test('Neon API returns the real catalog and source-backed assets',async({request})=>{

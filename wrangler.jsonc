@@ -3,7 +3,9 @@
   "name": "quant-marketing-cloud",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-12",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "keep_vars": true,
   "assets": {
@@ -14,6 +16,16 @@
     {
       "binding": "WORKER_SELF_REFERENCE",
       "service": "quant-marketing-cloud"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "AI_RATE_LIMITER",
+      "namespace_id": "32411",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
     }
   ]
 }

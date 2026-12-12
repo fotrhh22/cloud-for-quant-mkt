@@ -18,7 +18,7 @@ export type DirectoryData={universities:University[];faculty:Faculty[]};
 export const rankOptions=['Professor','Associate Professor','Assistant Professor'];
 export type Filters={query:string;keywords:string[];ranks:string[];universityIds:string[]};
 export const emptyFilters:Filters={query:'',keywords:[],ranks:[],universityIds:[]};
-export type ChatMessage={id:string;role:'user'|'assistant';text:string;facultyIds?:string[]};
+export type ChatMessage={id:string;role:'user'|'assistant';text:string;papers?:{id:string;ref:string;title:string;url:string}[];facultyIds?:string[]};
 export function normalize(value:string){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[-–]/g,' ').trim();}
 export function createDirectoryTools(universities:University[],faculty:Faculty[]){
  const universityFor=(person:Faculty)=>universities.find(u=>u.id===person.universityId)!;
@@ -30,14 +30,6 @@ export function createDirectoryTools(universities:University[],faculty:Faculty[]
    return(!universityId||f.universityId===universityId)&&(!filters.universityIds.length||filters.universityIds.includes(f.universityId))&&(!filters.ranks.length||filters.ranks.includes(f.rank))&&(!filters.keywords.length||filters.keywords.some(id=>f.keywords.some(k=>k.id===id)))&&terms.every(t=>text.includes(t));
   });
  };
- const sampleAnswer=(question:string):Omit<ChatMessage,'id'>=>{
-  const q=normalize(question);
-  if(/how many|count/.test(q))return{role:'assistant',text:`The directory includes ${universities.length} universities and ${faculty.length} faculty. CV links are available for ${faculty.filter(f=>f.cvUrl).length} faculty, and personal websites for ${faculty.filter(f=>f.websiteUrl).length}.`};
-  const matches=faculty.filter(f=>q.includes(normalize(f.name)));
-  if(matches.length){const f=matches[0];return{role:'assistant',text:`${f.name} · ${universityFor(f).shortName}\n${f.rank}\n${f.cvUrl?'A CV link is available.':'No CV link has been collected.'} ${f.websiteUrl?'A personal website is available.':''}\nCollected publications: ${f.researchCount}.\nTop keywords: ${f.keywords.slice(0,5).map(k=>`${k.name} (${k.count} papers)`).join(', ')||'None'}.\nDirectory lookup is available. AI research explanations are not connected yet.`,facultyIds:matches.map(f=>f.id)};}
-  const found=filterFaculty({...emptyFilters,query:question}).slice(0,5);
-  if(found.length)return{role:'assistant',text:'Found matching faculty across the university directory.',facultyIds:found.map(f=>f.id)};
-  return{role:'assistant',text:'Enter a faculty name or university. You can look up collected profiles and links. AI answers based on research content are not connected yet.'};
- };
- return{universityFor,filterFaculty,sampleAnswer};
+
+ return{universityFor,filterFaculty};
 }
