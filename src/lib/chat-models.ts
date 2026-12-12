@@ -1,5 +1,5 @@
 import { modelFamilies } from './chat-model-families';
-import { ChatError, checkProviderResponse, providerHeaders, type Provider } from './chat-provider';
+import { ChatError, checkProviderResponse, providerHeaders, requestWithRetry, type Provider } from './chat-provider';
 export type ChatModel={id:string;name:string};
 // Model-list APIs also return image/audio/embedding or agent-only models. Keep
 // conventional text-chat models; the API response remains the source of IDs.
@@ -7,7 +7,7 @@ export function usableChatModel(provider:Provider,id:string,methods?:string[],li
  if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(id))return false;
  if(lifecycle==='retired'||lifecycle==='shut_down')return false;
  if(provider==='claude')return id.startsWith('claude-');
- if(provider==='gemini')return id.startsWith('gemini-')&&Boolean(methods?.includes('generateContent'))&&!/image|audio|tts|live|embedding|robotics|computer/.test(id);
+ if(provider==='gemini')return id.startsWith('gemini-')&&Boolean(methods?.includes('generateContent'))&&!/image|audio|tts|live|embedding|robotics|computer|transcrib|customtools|nano-banana/.test(id);
  return /^(gpt-|chatgpt-|o[1-9])/.test(id)&&!/audio|image|realtime|transcrib|tts|embedding|search|deep-research|computer|codex|moderation/.test(id);
 }
 export async function listChatModels(provider:Provider,apiKey:string,request:typeof fetch=fetch,signal?:AbortSignal):Promise<ChatModel[]>{
@@ -17,7 +17,7 @@ export async function listChatModels(provider:Provider,apiKey:string,request:typ
   const url=new URL(provider==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models':provider==='claude'?'https://api.anthropic.com/v1/models':'https://api.openai.com/v1/models');
   if(provider==='gemini'){url.searchParams.set('pageSize','100');if(cursor)url.searchParams.set('pageToken',cursor);}
   if(provider==='claude'){url.searchParams.set('limit','100');if(cursor)url.searchParams.set('after_id',cursor);}
-  let response:Response;try{response=await request(url.toString(),{headers,signal:abort,cache:'no-store'});}catch{throw new ChatError(504,'Could not load models from this provider. Please retry.');}
+  let response:Response;try{response=await requestWithRetry(url.toString(),{headers,signal:abort,cache:'no-store'},request);}catch{throw new ChatError(504,'Could not load models from this provider. Please retry.');}
   await checkProviderResponse(response,provider);
   const data=await response.json();const rows=provider==='gemini'?data.models:data.data;
   if(!Array.isArray(rows))throw new ChatError(502,'The provider returned an unreadable model list.');

@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
-const {generateJson,ChatError}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
+const {generateJson,ChatError,requestWithRetry}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
 const {validatePlan,getChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
 const marker='test-key-not-a-real-secret';
 const {isAllowedChatOrigin}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-origin.mjs')));
@@ -26,7 +26,7 @@ for(const provider of ['gemini','openai','claude']){
 }
 await assert.rejects(()=>generateJson({provider:'gemini',model:'../../evil',apiKey:marker},'',{},100),e=>e instanceof ChatError&&e.status===400);
 await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>new Response(marker,{status:429})),e=>e.status===429&&!e.message.includes(marker));
-for(const [code,message,expected] of [[400,'API key not valid. Please pass a valid API key.',401],[400,'User location is not supported for the API use.',403],[404,'Model not found',400],[503,'High demand',502]]){
+for(const [code,message,expected] of [[400,'API key not valid. Please pass a valid API key.',401],[400,'User location is not supported for the API use.',403],[404,'Model not found',400],[503,'High demand',503]]){
  await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}}, {status:code})),e=>e.status===expected&&!e.message.includes(marker));
 }
 for(const [status,message,expected,fragment] of [
@@ -37,6 +37,15 @@ for(const [status,message,expected,fragment] of [
 ]){
  await assert.rejects(()=>generateJson({provider:'claude',model:'claude-test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}},{status})),e=>e.status===expected&&e.message.includes(fragment)&&!e.message.includes(marker));
 }
+let retryCalls=0;const delays=[];
+const recovered=await requestWithRetry('https://example.test',{signal:AbortSignal.timeout(5000)},async()=>++retryCalls<3?new Response('',{status:503}):Response.json({ok:true}),async ms=>{delays.push(ms);});
+assert.equal(recovered.status,200);assert.equal(retryCalls,3);assert(delays[0]>=1000&&delays[1]>=2000);
+for(const status of [400,401,403,429]){
+ let count=0;await requestWithRetry('https://example.test',{},async()=>{count++;return new Response('',{status});},async()=>{});assert.equal(count,1);
+}
+let exhausted=0;const unavailable=await requestWithRetry('https://example.test',{},async()=>{exhausted++;return new Response('',{status:503});},async()=>{});
+assert.equal(unavailable.status,503);assert.equal(exhausted,3);
+console.log('Transient server failures recover within two retries; authentication and quota errors are never retried.');
 assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
 console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
 const {listChatModels,representativeModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));

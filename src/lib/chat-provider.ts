@@ -13,6 +13,17 @@ export function parseModelJson(text:string):Record<string,unknown>{
   try{const value=JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, ''));if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}
   catch{throw new ChatError(502,'The model returned an unreadable response. Please try again.');}
 }
+// Only explicit transient HTTP failures are retried; never retry credentials,
+// permissions, quota errors or ambiguous network failures.
+export async function requestWithRetry(url:string,options:RequestInit,request:typeof fetch=fetch,wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ for(let attempt=0;;attempt++){
+  const response=await request(url,options);
+  if(![502,503,504].includes(response.status)||attempt>=2)return response;
+  await response.body?.cancel();
+  await wait(1000*2**attempt+Math.floor(Math.random()*250));
+  options.signal?.throwIfAborted();
+ }
+}
 export async function generateJson(connection:ModelConnection, system:string, input:unknown, maxTokens=2500, request:typeof fetch=fetch){
   const {provider,model,apiKey}=connection;
   if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(model)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider, model, and API key.');
@@ -23,7 +34,7 @@ export async function generateJson(connection:ModelConnection, system:string, in
   const prompt=JSON.stringify(input);
   const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:maxTokens,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:maxTokens}:{model,instructions:system,input:prompt,max_output_tokens:maxTokens,store:false};
   let response:Response;
-  try{response=await request(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),cache:'no-store'});}
+  try{response=await requestWithRetry(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),cache:'no-store'},request);}
   catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}
   await checkProviderResponse(response,provider);
   const data=await response.json();
@@ -67,6 +78,6 @@ export async function checkProviderResponse(response:Response,provider:Provider)
     if(reason==='quota_exceeded')throw new ChatError(429,'The provider quota or rate limit was reached. Please try again later.');
     if(reason==='model_not_found')throw new ChatError(400,'The selected model was not found or is unavailable to this project.');
     if(reason==='invalid_request')throw new ChatError(400,'The provider rejected the request settings. Please try another compatible chat model.');
-    throw new ChatError(502,'The model provider is temporarily unavailable. Please try again later.');
+    throw new ChatError(response.status===503?503:502,`${provider==='gemini'?'Gemini':provider==='claude'?'Claude':'OpenAI'} returned a server error (HTTP ${response.status}). Please try again shortly.`);
   }
 }
