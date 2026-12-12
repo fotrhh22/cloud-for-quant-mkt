@@ -31,7 +31,7 @@ for(const [code,message,expected] of [[400,'API key not valid. Please pass a val
 }
 assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
 console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
-const {listChatModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));
+const {listChatModels,representativeModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));
 for(const provider of ['gemini','openai','claude']){
  let calls=0;
  const models=await listChatModels(provider,marker,async(url,options)=>{
@@ -42,6 +42,22 @@ for(const provider of ['gemini','openai','claude']){
  });
  assert.equal(models.length,2);assert(!JSON.stringify(models).includes(marker));assert.equal(calls,provider==='openai'?1:2);
 }
+const curated=representativeModels('claude',[
+ {id:'claude-3-5-haiku-20241022',name:'Haiku 3.5'},
+ {id:'claude-haiku-4-5',name:'Haiku 4.5'},
+ {id:'claude-sonnet-4-5',name:'Sonnet 4.5'},
+ {id:'claude-sonnet-4-6',name:'Sonnet 4.6'},
+ {id:'claude-opus-4-6',name:'Opus 4.6'}]);
+assert.deepEqual(curated.map(m=>m.name),['Haiku','Sonnet','Opus']);
+assert.equal(curated[0].id,'claude-haiku-4-5');assert.equal(curated[1].id,'claude-sonnet-4-6');
+const geminiCurated=representativeModels('gemini',[
+ {id:'gemini-2.5-flash',name:'Gemini Flash'}, {id:'gemini-3.8-flash',name:'Gemini Flash'},
+ {id:'gemini-3.8-flash-lite',name:'Gemini Flash Lite'}, {id:'gemini-3.8-pro',name:'Gemini Pro'}]);
+assert.deepEqual(geminiCurated.map(m=>m.name),['Flash','Flash Lite','Pro']);
+assert.equal(geminiCurated[0].id,'gemini-3.8-flash');
+assert.deepEqual(representativeModels('openai',[{id:'gpt-6.1-sol',name:'GPT Sol'},{id:'gpt-6.2-sol',name:'GPT Sol'},{id:'gpt-6.2-astra',name:'GPT Astra'},{id:'gpt-image',name:'Image'}]).map(m=>m.name),['Sol','Astra']);
+assert.deepEqual(representativeModels('openai',[{id:'gpt-other',name:'Other'}]),[]);
+console.log('Family picker keeps simple labels, resolves latest IDs, and never substitutes an unrelated family.');
 await assert.rejects(()=>listChatModels('openrouter',marker,async()=>{throw new Error('must not contact removed provider');}),e=>e.status===400);
 await assert.rejects(()=>listChatModels('claude',marker,async()=>Response.json({error:{message:marker}},{status:401})),e=>e.status===401&&!e.message.includes(marker));
 console.log('Dynamic model discovery, pagination, text-only filtering and removed-provider rejection passed.');

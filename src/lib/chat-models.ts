@@ -1,3 +1,4 @@
+import { modelFamilies } from './chat-model-families';
 import { ChatError, checkProviderResponse, providerHeaders, type Provider } from './chat-provider';
 export type ChatModel={id:string;name:string};
 // Model-list APIs also return image/audio/embedding or agent-only models. Keep
@@ -30,4 +31,24 @@ export async function listChatModels(provider:Provider,apiKey:string,request:typ
   cursor=next;
  }
  throw new ChatError(502,'The provider model list is too large to load completely.');
+}
+
+// Keep one current model per visible family. IDs always come from the provider.
+export function representativeModels(provider:Provider,models:ChatModel[]):ChatModel[]{
+ return modelFamilies[provider].flatMap(name=>{
+  const candidates=models.filter(model=>{
+   const text=`${model.id} ${model.name}`.toLowerCase().replaceAll('_','-');
+   if(name==='Flash')return /flash/.test(text)&&!/flash[ -]?lite/.test(text);
+   if(name==='Flash Lite')return /flash[ -]?lite/.test(text);
+   return new RegExp(`\\b${name.toLowerCase()}\\b`).test(text);
+  });
+  candidates.sort((a,b)=>{
+   const versions=(m:ChatModel)=>(m.id.match(/\d+/g)??[]).map(Number).filter(n=>n<10000);
+   const av=versions(a),bv=versions(b);
+   for(let i=0;i<Math.max(av.length,bv.length);i++){const d=(bv[i]??0)-(av[i]??0);if(d)return d;}
+   const preview=(id:string)=>Number(/preview|experimental|exp-|latest/.test(id));
+   return preview(a.id)-preview(b.id)||a.id.length-b.id.length||a.id.localeCompare(b.id);
+  });
+  return candidates.length?[{id:candidates[0].id,name}]:[];
+ });
 }

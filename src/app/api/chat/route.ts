@@ -1,3 +1,5 @@
+import { listChatModels, representativeModels } from '@/lib/chat-models';
+import { familyModel } from '@/lib/chat-model-families';
 import { isAllowedChatOrigin } from '@/lib/chat-origin';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { ChatError, generateJson, providerNames, type ModelConnection, type Provider } from '@/lib/chat-provider';
@@ -30,6 +32,12 @@ export async function POST(request:Request){
   if(!process.env.DATABASE_URL)throw new ChatError(503,'The research database is not configured.');
   if(!await allowRequest(request))throw new ChatError(429,'Please wait a minute before sending another question.');
   const conversation=body.messages.map((m:{role:string;content:string})=>({role:m.role,content:m.content}));
+  if(body.mode==='custom'&&connection.model.startsWith('family:')){
+   const models=representativeModels(connection.provider,await listChatModels(connection.provider,connection.apiKey,fetch,request.signal));
+   const selected=models.find(model=>familyModel(model.name)===connection.model);
+   if(!selected)throw new ChatError(400,'This model family is not available for your API key. Choose another model.');
+   connection.model=selected.id;
+  }
   const plan=validatePlan(await generateJson(connection,PLAN,{conversation},1800));
   const context=await getChatContext(plan);
   const papers=context.papers.map((paper,index)=>({...paper,ref:`P${index+1}`}));
