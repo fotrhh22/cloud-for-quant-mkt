@@ -29,6 +29,14 @@ await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:mar
 for(const [code,message,expected] of [[400,'API key not valid. Please pass a valid API key.',401],[400,'User location is not supported for the API use.',403],[404,'Model not found',400],[503,'High demand',502]]){
  await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}}, {status:code})),e=>e.status===expected&&!e.message.includes(marker));
 }
+for(const [status,message,expected,fragment] of [
+ [401,'invalid x-api-key',401,'authenticate'],
+ [403,'permission denied',403,'denied access'],
+ [400,'This API key must include a workspace',403,'workspace'],
+ [400,'Your credit balance is too low',402,'credits'],
+]){
+ await assert.rejects(()=>generateJson({provider:'claude',model:'claude-test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}},{status})),e=>e.status===expected&&e.message.includes(fragment)&&!e.message.includes(marker));
+}
 assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
 console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
 const {listChatModels,representativeModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));
