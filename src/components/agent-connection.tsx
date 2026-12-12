@@ -4,7 +4,7 @@ import { ChevronDown, X } from 'lucide-react';
 import type { Provider } from '@/lib/chat-provider';
 import type { ChatModel } from '@/lib/chat-models';
 import { modelFamilies, familyModel } from '@/lib/chat-model-families';
-export type AgentConnection={mode:'default'|'custom';provider:Provider;model:string;apiKey:string};
+export type AgentConnection={mode:'default'|'custom';provider:Provider;model:string;apiKey:string;availableModels?:ChatModel[]};
 export const defaultAgentConnection:AgentConnection={mode:'default',provider:'gemini',model:'gemini-3.8-flash',apiKey:''};
 export default function AgentConnectionSettings({value,onChange,defaultAvailable,defaultModel,disabled}:{value:AgentConnection;onChange:(v:AgentConnection)=>void;defaultAvailable:boolean|null;defaultModel:string;disabled:boolean}){
  const [showKey,setShowKey]=useState(false);
@@ -20,6 +20,7 @@ export default function AgentConnectionSettings({value,onChange,defaultAvailable
  useEffect(()=>{
   setModels([]);setModelError('');
   if(value.mode!=='custom'||value.apiKey.trim().length<20){setLoading(false);return;}
+  if(value.availableModels){setModels(value.availableModels);setLoading(false);return;}
   const controller=new AbortController();setLoading(true);
   // Wait for a pasted/edited key to settle. Keys are never query parameters.
   const timer=setTimeout(async()=>{
@@ -30,7 +31,7 @@ export default function AgentConnectionSettings({value,onChange,defaultAvailable
     setModels(data.models);setLoading(false);
     if(!data.models.length)setModelError('No compatible text models were returned for this key.');
     const current=latest.current;
-    if(current.model&&!data.models.some((m:ChatModel)=>familyModel(m.name)===current.model))change.current({...current,model:''});
+    change.current({...current,availableModels:data.models,model:current.model&&data.models.some((m:ChatModel)=>familyModel(m.name)===current.model)?current.model:''});
    }catch(error){if(!controller.signal.aborted){setLoading(false);setModelError(error instanceof Error?error.message:'Could not load models.');change.current({...latest.current,model:''});}}
   },650);
   return()=>{clearTimeout(timer);controller.abort();};
@@ -45,9 +46,9 @@ export default function AgentConnectionSettings({value,onChange,defaultAvailable
     <button type="button" disabled={disabled} aria-pressed={value.mode==='custom'} onClick={()=>onChange({...value,mode:'custom',model:value.model.startsWith('family:')?value.model:familyModel(modelFamilies[value.provider][0])})}>Connect your API key</button>
    </div>
    {value.mode==='default'?<p>{defaultAvailable===false?'Default Gemini is not available on this server yet. You can connect your own API key.':`Use the site's Gemini connection (${defaultModel}). No personal API key required.`}</p>:<>
-    <label>Provider<select aria-label="AI provider" disabled={disabled} value={value.provider} onChange={e=>{setShowKey(false);onChange({...value,provider:e.target.value as Provider,model:familyModel(modelFamilies[e.target.value as Provider][0]),apiKey:''});}}><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="claude">Claude</option></select></label>
-    <label className="agent-key-label">API key<div><input type={showKey?'text':'password'} aria-label="Your API key" disabled={disabled} autoComplete="off" spellCheck={false} autoCapitalize="none" value={value.apiKey} maxLength={4096} onChange={e=>onChange({...value,apiKey:e.target.value})}/><button type="button" onClick={()=>setShowKey(!showKey)}>{showKey?'Hide':'Show'}</button>{value.apiKey&&<button type="button" disabled={disabled} onClick={()=>{setShowKey(false);onChange({...value,apiKey:''});}}>Remove</button>}</div></label>
-    <div className="agent-model-picker"><label>Model<select aria-label="AI model" disabled={disabled} value={value.model} onChange={e=>{onChange({...value,model:e.target.value});if(e.target.value)closeMenu(true);}}><option value="">Select a model</option>{modelFamilies[value.provider].map(name=><option key={name} value={familyModel(name)} disabled={models.length>0&&!models.some(model=>model.name===name)}>{name}{models.length>0&&!models.some(model=>model.name===name)?' · Unavailable':''}</option>)}</select></label><button className="text-button" type="button" disabled={disabled||loading||value.apiKey.trim().length<20} onClick={()=>setReload(n=>n+1)}>Refresh availability</button></div>
+    <label>Provider<select aria-label="AI provider" disabled={disabled} value={value.provider} onChange={e=>{setShowKey(false);onChange({...value,provider:e.target.value as Provider,model:familyModel(modelFamilies[e.target.value as Provider][0]),apiKey:'',availableModels:undefined});}}><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="claude">Claude</option></select></label>
+    <label className="agent-key-label">API key<div><input type={showKey?'text':'password'} aria-label="Your API key" disabled={disabled} autoComplete="off" spellCheck={false} autoCapitalize="none" value={value.apiKey} maxLength={4096} onChange={e=>onChange({...value,apiKey:e.target.value,availableModels:undefined})}/><button type="button" onClick={()=>setShowKey(!showKey)}>{showKey?'Hide':'Show'}</button>{value.apiKey&&<button type="button" disabled={disabled} onClick={()=>{setShowKey(false);onChange({...value,apiKey:'',availableModels:undefined});}}>Remove</button>}</div></label>
+    <div className="agent-model-picker"><label>Model<select aria-label="AI model" disabled={disabled} value={value.model} onChange={e=>{onChange({...value,model:e.target.value});if(e.target.value)closeMenu(true);}}><option value="">Select a model</option>{modelFamilies[value.provider].map(name=><option key={name} value={familyModel(name)} disabled={models.length>0&&!models.some(model=>model.name===name)}>{name}{models.length>0&&!models.some(model=>model.name===name)?' · Unavailable':''}</option>)}</select></label><button className="text-button" type="button" disabled={disabled||loading||value.apiKey.trim().length<20} onClick={()=>{onChange({...value,availableModels:undefined});setReload(n=>n+1);}}>Refresh availability</button></div>
     {loading&&<p role="status">Loading available text models…</p>}{modelError&&<p role="alert">{modelError}</p>}
     <p>Your key stays in this tab and is sent securely to our server only to call your selected provider. It is not saved. Provider billing follows your project.</p>
    </>}

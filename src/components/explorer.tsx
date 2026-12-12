@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import logoLayouts from '../../data/logo_layouts.json';
 import ResearchBrowser from './research-browser';
 import ChatMarkdown from './chat-markdown';
+import { readSse } from '@/lib/chat-events';
+import { familyModel } from '@/lib/chat-model-families';
 import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
 import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio } from '@/lib/data';
@@ -98,7 +100,7 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
   const [connection,setConnection]=useState<AgentConnection>(defaultAgentConnection);
   const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState('gemini-3.8-flash');
-  const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);
+  const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);const [chatStatus,setChatStatus]=useState('');
   const [mobileFilters,setMobileFilters]=useState(false); const [ready,setReady]=useState(false);
   const chatRequest=useRef<AbortController|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
 
@@ -156,21 +158,40 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   async function submitQuestion(question:string){
     const text=question.trim();if(!text||pending||chatRequest.current)return;
     const next=[...messages,{id:crypto.randomUUID(),role:'user' as const,text}];
-    setMessages(next);setChatInput('');setPending(true);
+    setMessages(next);setChatInput('');setPending(true);setChatStatus('Understanding your question…');
     const controller=new AbortController();chatRequest.current=controller;
     try{
-      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.model,apiKey:connection.apiKey}:{}),messages:next.filter(m=>m.id!=='welcome').slice(-9).map(m=>({role:m.role,content:m.text.slice(0,6000)}))})});
-      const data=await response.json();
+      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.availableModels?.find(model=>familyModel(model.name)===connection.model)?.id??connection.model,apiKey:connection.apiKey}:{}),messages:next.filter(m=>m.id!=='welcome').slice(-9).map(m=>({role:m.role,content:m.text.slice(0,6000)}))})});
+      if(!response.ok){const data=await response.json();throw new Error(data.error||'Could not get an answer. Please try again.');}
       if(controller.signal.aborted)return;
-      if(!response.ok)throw new Error(data.error||'Could not get an answer. Please try again.');
-      setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:data.text,facultyIds:data.facultyIds,papers:data.papers}]);
+      if(!response.headers.get('Content-Type')?.includes('text/event-stream')){
+       const data=await response.json();if(controller.signal.aborted)return;
+       setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:data.text,facultyIds:data.facultyIds,papers:data.papers}]);
+      }else{
+       if(!response.body)throw new Error('The answer stream was empty. Please retry.');
+       const answerId=crypto.randomUUID();let created=false,finished=false,streamedText='',paintedAt=0;
+       for await(const frame of readSse(response.body)){
+        if(controller.signal.aborted)return;
+        const event=JSON.parse(frame);
+        if(event.type==='error')throw new Error(event.error||'The answer was interrupted. Please retry.');
+        if(event.type==='status'){setChatStatus(event.text);continue;}
+        if(event.type==='text'||event.type==='done'){
+         streamedText=event.type==='done'?event.text:streamedText+(event.delta??'');
+         const now=performance.now();if(event.type==='text'&&created&&now-paintedAt<50)continue;paintedAt=now;
+         const message:ChatMessage={id:answerId,role:'assistant',text:streamedText,...(event.type==='done'?{facultyIds:event.facultyIds,papers:event.papers}:{})};
+         if(!created){created=true;setMessages(m=>[...m,message]);}else setMessages(m=>m.map(item=>item.id===answerId?message:item));
+         setChatStatus('');if(event.type==='done')finished=true;
+        }
+       }
+       if(!finished)throw new Error('The answer was interrupted. Please retry.');
+      }
     }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant',text:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
     finally{if(chatRequest.current===controller){chatRequest.current=null;setPending(false);}}
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
   const agentView = <section className="agent-page" aria-label="AI Agent"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>AI Agent</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">{connection.mode==='default'?'Gemini':'Your API key'}</span></div>
-        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'AI Agent':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&<div className="chat-thinking" role="status"><span/><span/><span/>Searching research and preparing an answer</div>}</div>
+        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'AI Agent':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>
         <div className="chat-compose"><p><BookOpen size={12}/>Answers use collected Bio, papers, abstracts, and keywords</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={2} placeholder="Ask about faculty, research interests, or a paper…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><div className="chat-compose-actions"><AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></div></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
       </section>;
 

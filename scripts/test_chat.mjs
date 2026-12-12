@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-stream.ts','src/lib/chat-events.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const {generateJson,ChatError,requestWithRetry}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
-const {validatePlan,getChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
+const {validatePlan,getChatContext,compactChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
 const marker='test-key-not-a-real-secret';
 const {isAllowedChatOrigin}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-origin.mjs')));
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
@@ -108,3 +108,71 @@ if(process.argv.includes('--live-db')){
  const topic=await getChatContext({faculty_queries:[],research_queries:['advertising']});assert(topic.papers.length>0);assert(topic.faculty.length>0);
  console.log('Global topic retrieval passed:',topic.faculty.length,'faculty;',topic.papers.length,'papers.');
 }
+
+// Provider streams must surface readable answer text before final JSON metadata.
+const {streamAnswer}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-stream.mjs')));
+const {readSse,partialAnswer}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-events.mjs')));
+const answer='**광고 효과**\nA quote: "test" and a slash \\ [P1]';
+const payload=JSON.stringify({answer,faculty_ids:['known-id'],paper_ids:['P1']});
+for(let n=0;n<=payload.length;n++){
+ const partial=partialAnswer(payload.slice(0,n));assert(answer.startsWith(partial));
+}
+assert.equal(partialAnswer(payload),answer);
+function sse(frames){
+ const bytes=new TextEncoder().encode(frames.map(frame=>'data: '+JSON.stringify(frame)+'\r\n\r\n').join(''));
+ return new Response(new ReadableStream({start(controller){for(let i=0;i<bytes.length;i+=7)controller.enqueue(bytes.slice(i,i+7));controller.close();}}),{headers:{'Content-Type':'text/event-stream'}});
+}
+for(const provider of ['gemini','openai','claude']){
+ const chunks=[payload.slice(0,30),payload.slice(30,55),payload.slice(55)];let frameCount=0;const seen=[];
+ const result=await streamAnswer({provider,model:'test-model',apiKey:marker},'System',{},text=>seen.push(text),undefined,async(url,options)=>{
+  frameCount++;assert(!url.includes(marker));assert(!options.body.includes(marker));
+  const body=JSON.parse(options.body);
+  let frames;
+  if(provider==='gemini'){
+   assert(url.includes(':streamGenerateContent?alt=sse'));assert.equal(body.generationConfig.responseMimeType,'application/json');
+   frames=chunks.map((text,i)=>({candidates:[{content:{parts:[{thought:true,text:'private reasoning'},{text}]},...(i===chunks.length-1?{finishReason:'STOP'}:{})}]}));
+  }else if(provider==='claude'){
+   assert.equal(body.stream,true);frames=[...chunks.map(text=>({type:'content_block_delta',delta:{type:'text_delta',text}})),{type:'message_delta',delta:{stop_reason:'end_turn'}},{type:'message_stop'}];
+  }else{
+   assert.equal(body.stream,true);assert.equal(body.store,false);frames=[...chunks.map(delta=>({type:'response.output_text.delta',delta})),{type:'response.completed',response:{status:'completed'}}];
+  }
+  return sse(frames);
+ });
+ assert.equal(result.answer,answer);assert.equal(frameCount,1);assert.equal(seen.at(-1),answer);assert(seen.length>1);assert(seen.every(text=>!text.includes('private reasoning')));
+}
+await assert.rejects(()=>streamAnswer({provider:'gemini',model:'test',apiKey:marker},'',{},()=>{},undefined,async()=>sse([{candidates:[{content:{parts:[{text:payload}]}}]}])),e=>e.status===502);
+await assert.rejects(()=>streamAnswer({provider:'openai',model:'test',apiKey:marker},'',{},()=>{},undefined,async()=>sse([{type:'error',error:{message:marker}}])),e=>!e.message.includes(marker));
+const compactInput={faculty:[{id:'f',name:'Example',university:'U',rank:'Professor',bio:'b'.repeat(5000)}],papers:Array.from({length:18},(_,i)=>({id:String(i),title:'Paper',abstract:'a'.repeat(8000),journal:'J',year:2025,url:'https://example.edu',faculty_ids:['f'],keywords:Array.from({length:20},(_,i)=>({id:String(i),name:'keyword'}))})),stats:{faculty:331},scope:'stored'};
+const research=compactChatContext({faculty_queries:[],research_queries:['advertising'],kind:'research'},compactInput);
+assert.equal(research.papers.length,8);assert(research.papers.reduce((sum,p)=>sum+(p.abstract?.length??0),0)<=22000);assert.equal(research.papers[0].keywords.length,8);assert(research.papers[0].abstract_truncated);
+assert.equal(compactChatContext({faculty_queries:['Example'],research_queries:[],kind:'bio'},compactInput).papers.length,0);
+assert.equal(compactInput.papers[0].abstract.length,8000);
+console.log('Streaming works for all three providers across split UTF-8 packets; incomplete streams fail safely; context budgets preserve source data.');
+
+// Exercise the real route without network or Neon: model discovery is skipped
+// when the browser already resolved a model, and sources remain allow-listed.
+const {readFile}=await import('node:fs/promises');
+await build({entryPoints:['src/app/api/chat/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:'.next/chat-tests/route-stream-mock.mjs',plugins:[{name:'mock-neon-context',setup(build){
+ build.onLoad({filter:/\/chat-context\.ts$/},async args=>{
+  const source=await readFile(args.path,'utf8');const start=source.indexOf('export async function getChatContext(');const end=source.indexOf('// Bound only',start);
+  return{contents:source.slice(0,start)+'export async function getChatContext(){return globalThis.__chatTestContext;}\n'+source.slice(end),loader:'ts',resolveDir:path.dirname(args.path)};
+ });
+}}]});
+const {POST:streamPOST}=await import(pathToFileURL(path.resolve('.next/chat-tests/route-stream-mock.mjs')));
+const originalFetch=globalThis.fetch;const originalDatabase=process.env.DATABASE_URL;
+let releasePlan;const plannerGate=new Promise(resolve=>{releasePlan=resolve;});let requests=0;
+globalThis.__chatTestContext=compactInput;process.env.DATABASE_URL='test-only-no-network';
+try{
+ globalThis.fetch=async(url,options)=>{
+  requests++;assert(!url.includes('/models'));assert.equal(options.method,'POST');const body=JSON.parse(options.body);
+  if(!body.stream){await plannerGate;return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({faculty_queries:[],research_queries:['advertising'],kind:'recommendations'})}]}]});}
+  const text=JSON.stringify({answer:'**Related research** [P1]',faculty_ids:['f','unknown-person'],paper_ids:['P1','P99']});
+  return sse([{type:'response.output_text.delta',delta:text.slice(0,30)},{type:'response.output_text.delta',delta:text.slice(30)},{type:'response.completed',response:{status:'completed'}}]);
+ };
+ const response=await streamPOST(new Request('http://localhost/api/chat',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json'},body:JSON.stringify({mode:'custom',provider:'openai',model:'gpt-test',apiKey:marker,messages:[{role:'user',content:'Advertising professors'}]})}));
+ assert.equal(response.headers.get('Content-Type'),'text/event-stream; charset=utf-8');
+ const reader=response.body.getReader();const first=await reader.read();assert(new TextDecoder().decode(first.value).includes('Understanding your question'));reader.releaseLock();releasePlan();
+ const events=[];for await(const frame of readSse(response.body))events.push(JSON.parse(frame));
+ const done=events.find(e=>e.type==='done');assert(done);assert(events.some(e=>e.type==='text'));assert.equal(events.filter(e=>e.type==='text').map(e=>e.delta).join(''),done.text);assert.deepEqual(done.facultyIds,['f']);assert.equal(done.papers.length,1);assert.equal(done.papers[0].ref,'P1');assert.equal(requests,2);
+ console.log('Route streams status before the planner completes, performs exactly two model POSTs and no discovery GET, and filters unknown source IDs.');
+}finally{releasePlan();globalThis.fetch=originalFetch;delete globalThis.__chatTestContext;if(originalDatabase===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=originalDatabase;}

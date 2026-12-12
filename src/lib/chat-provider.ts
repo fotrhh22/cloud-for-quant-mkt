@@ -24,7 +24,7 @@ export async function requestWithRetry(url:string,options:RequestInit,request:ty
   options.signal?.throwIfAborted();
  }
 }
-export async function generateJson(connection:ModelConnection, system:string, input:unknown, maxTokens=2500, request:typeof fetch=fetch){
+export async function generateJson(connection:ModelConnection, system:string, input:unknown, maxTokens=2500, request:typeof fetch=fetch, signal?:AbortSignal){
   const {provider,model,apiKey}=connection;
   if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(model)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider, model, and API key.');
   if(provider==='gemini'&&!/^[a-zA-Z0-9._-]+$/.test(model))throw new ChatError(400,'Invalid Gemini model name.');
@@ -34,7 +34,7 @@ export async function generateJson(connection:ModelConnection, system:string, in
   const prompt=JSON.stringify(input);
   const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:maxTokens,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:maxTokens}:{model,instructions:system,input:prompt,max_output_tokens:maxTokens,store:false};
   let response:Response;
-  try{response=await requestWithRetry(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),cache:'no-store'},request);}
+  try{response=await requestWithRetry(url,{method:'POST',headers,body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000),cache:'no-store'},request);}
   catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}
   await checkProviderResponse(response,provider);
   const data=await response.json();
