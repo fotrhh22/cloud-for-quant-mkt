@@ -27,5 +27,8 @@
         "period": 60
       }
     }
-  ]
+  ],
+  "placement": {
+    "region": "gcp:us-east4"
+  }
 }

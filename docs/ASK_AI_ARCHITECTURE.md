@@ -60,3 +60,9 @@ node scripts/test_chat.mjs --live-db
 ```
 
 Browser regression tests mock `/api/chat` so they never make paid LLM calls. Live model checks must be explicitly selected; no background calls or automatic provider fallback are used.
+
+## Deployment troubleshooting: request origins and Gemini location
+
+Local Next.js requests may use `localhost` in Origin while the framework constructs Request.url with `127.0.0.1`. The chat origin guard accepts loopback aliases only in development with the same protocol/port; production keeps exact-origin checks.
+
+On 2026-12-12 the deployed model was `gemini-3.8-flash`, but Google returned HTTP 400 for the Cloudflare outbound location, not an unsupported model. Provider errors now distinguish unsupported location, invalid/expired key, model-not-found, quota, bad request settings and transient availability without exposing upstream bodies or credentials. `wrangler.jsonc` uses the placement region hint `gcp:us-east4` to request execution near US East rather than the incoming user's default edge location. This does not change plans or providers; static assets remain served at the nearest edge. Placement hints are not an absolute IP-geolocation guarantee, so API behavior must be checked after deployment.
