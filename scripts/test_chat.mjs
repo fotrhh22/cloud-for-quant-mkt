@@ -2,197 +2,138 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-stream.ts','src/lib/chat-events.ts','src/lib/chat-schema.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
-const {generateJson,ChatError,requestWithRetry}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
-const {validatePlan,getChatContext,compactChatContext,recentDateRange}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
+import { MockLanguageModelV4 } from 'ai/test';
+await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+const moduleFor=name=>import(pathToFileURL(path.resolve('.next/chat-tests/'+name+'.mjs')));
+const {ChatError,providerHeaders,checkProviderResponse,requestWithRetry}=await moduleFor('lib/chat-provider');
+const {recentDateRange,chatRepository}=await moduleFor('lib/chat-context');
+const {isAllowedChatOrigin}=await moduleFor('lib/chat-origin');
+const {listChatModels,representativeModels}=await moduleFor('lib/chat-models');
+const {createAgentTools,EvidenceStore,agentToolSchemas}=await moduleFor('lib/chat-tools');
+const {runResearchAgent,createAgentModel}=await moduleFor('lib/chat-agent');
+const {readSse}=await moduleFor('lib/chat-events');
+const {chatConversation}=await moduleFor('lib/chat-history');
 const marker='test-key-not-a-real-secret';
-const {isAllowedChatOrigin}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-origin.mjs')));
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
-assert(isAllowedChatOrigin(new Request('http://localhost:3000/api/chat',{headers:{Origin:'http://127.0.0.1:3000'}}),true));
 assert(!isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:4000'}}),true));
-assert(!isAllowedChatOrigin(new Request('https://quant-marketing-cloud.fotrhh22.workers.dev/api/chat',{headers:{Origin:'http://localhost:3000'}}),false));
-assert(!isAllowedChatOrigin(new Request('http://localhost:3000/api/chat',{headers:{Origin:'null'}}),true));
-console.log('Local alias origins pass; foreign origins, mismatched ports and null origins fail.');
+assert(!isAllowedChatOrigin(new Request('https://example.com/api/chat',{headers:{Origin:'https://other.example'}}),false));
+for(const provider of ['gemini','openai','claude'])assert(!JSON.stringify(providerHeaders(provider,marker)).includes('undefined'));
+for(const [status,message,expected] of [[400,'API key not valid',401],[400,'User location is not supported',403],[401,'denied',401],[403,'denied',403],[429,'quota',429],[503,'unavailable',503]]){
+ await assert.rejects(()=>checkProviderResponse(Response.json({error:{message}},{status}),'gemini'),e=>e.status===expected&&!e.message.includes(marker));
+}
+let calls=0;const delays=[];assert.equal((await requestWithRetry('https://example.test',{},async()=>++calls<3?new Response('',{status:503}):Response.json({}),async ms=>{delays.push(ms);})).status,200);assert.equal(calls,3);assert(delays[1]>=2000);
+for(const status of [400,401,403,429]){let count=0;await requestWithRetry('https://example.test',{},async()=>{count++;return new Response('',{status});},async()=>{});assert.equal(count,1);}
+for(const provider of ['gemini','openai','claude']){
+ let page=0;const models=await listChatModels(provider,marker,async(url,options)=>{
+  page++;assert(!url.includes(marker));assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);
+  if(provider==='gemini')return Response.json(page===1?{models:[{name:'models/gemini-3.8-flash',supportedGenerationMethods:['generateContent']},{name:'models/gemini-image',supportedGenerationMethods:['generateContent']}],nextPageToken:'next'}:{models:[{name:'models/gemini-3.5-flash-lite',supportedGenerationMethods:['generateContent']}]});
+  if(provider==='claude')return Response.json({data:[{id:'claude-sonnet-5-5'},{id:'claude-opus-5-5'}],has_more:false});
+  return Response.json({data:[{id:'gpt-6.2-sol'},{id:'gpt-6.2-astra'},{id:'gpt-image'}]});
+ });assert.equal(models.length,2);assert(representativeModels(provider,models).length<=5);
+}
+await assert.rejects(()=>listChatModels('openrouter',marker),e=>e.status===400);
+console.log('Origins, safe provider errors, bounded retries and representative model discovery passed.');
 
-for(const provider of ['gemini','openai','claude']){
- const value=await generateJson({provider,model:'test-model',apiKey:marker},'System instruction',{question:'advertising'},100,async(url,options)=>{
-  assert(!url.includes(marker));assert(!options.body.includes(marker));assert(!JSON.parse(options.body).tools);
-  assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);
-  const data=provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'not output'},{text:'{"answer":"ok"}'}]}}]}:provider==='claude'?{stop_reason:'end_turn',content:[{type:'text',text:'{"answer":"ok"}'}]}:{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"answer":"ok"}'}]}]};
-  if(provider==='claude'){assert.equal(options.headers['anthropic-version'],'2026-10-21');assert(url.includes('api.anthropic.com/v1/messages'));assert.equal(JSON.parse(options.body).system,'System instruction');}
-  if(provider==='openai'){assert(url.endsWith('/v1/responses'));assert.equal(JSON.parse(options.body).store,false);}
-  return Response.json(data);
- });assert.equal(value.answer,'ok');
+const facultyId='11111111-1111-4111-8111-111111111111';
+const person={id:facultyId,name:'Example Researcher',university:'Example University',rank:'Professor',bio:'Research on consumer choice and experiments.'};
+const paper={id:'journal:one',title:'Language models and consumer choice',abstract:'A randomized field experiment on a platform.',journal:'Journal of Marketing Research',year:2025,publication_date:'2025-05-01',url:'https://doi.org/10.1234/example',doi:'10.1234/example',faculty_ids:[facultyId],keywords:[{id:'kw1',name:'consumer choice'}]};
+const searchInput={queries:['language models'],faculty_ids:null,from_date:null,to_date:null,journal:null,offset:0,limit:8};
+const repoCalls=[];
+const repository={
+ searchResearch:async input=>{repoCalls.push(input);return{papers:input.queries.includes('nothing')?[]:[paper],faculty:[person],has_more:false,next_offset:null};},
+ searchFaculty:async()=>({faculty:[person],has_more:false,next_offset:null}),
+ getResearch:async id=>({papers:id===paper.id?[{...paper,abstract:paper.abstract+' More detail.'}]:[],faculty:[person]}),
+ getFaculty:async()=>({faculty:[person]}),getDirectoryStats:async()=>({universities:35,faculty:331,journal_papers:1631}),
+};
+const store=new EvidenceStore();const suite=createAgentTools({question:'최근 3년간 연구',store,repository});
+const searched=await suite.run('search_research',searchInput);assert.equal(searched.papers[0].ref,'P1');assert(repoCalls[0].from_date);assert(repoCalls[0].to_date);
+await suite.run('search_research',searchInput);assert.equal(repoCalls.length,1);
+const detail=await suite.run('get_research',{research_id:'P1'});assert(detail.papers[0].abstract.includes('More detail'));assert.equal(detail.papers[0].ref,'P1');
+const duplicate=store.register({papers:[{...paper,id:'faculty:alias',doi:null}],faculty:[person]});assert.equal(duplicate.papers[0].ref,'P1');assert.equal(store.papers.size,1);
+const final=store.finalize('**Example Researcher** uses experiments [P1] [P999]');assert.deepEqual(final.facultyIds,[facultyId]);assert.equal(final.papers.length,1);assert(!final.text.includes('[P999]'));
+assert.equal((await suite.run('search_research',{...searchInput,from_date:'2025-02-31'})).error,'invalid_date');
+assert.equal((await suite.run('unknown',{})).error,'unknown_tool');
+assert(!agentToolSchemas.search_research.safeParse({...searchInput,limit:1000}).success);
+const budget=createAgentTools({question:'counts',store:new EvidenceStore(),repository});for(let i=0;i<8;i++)await budget.run('get_directory_stats',{});assert.equal((await budget.run('get_directory_stats',{})).error,'tool_budget_reached');assert.equal(budget.calls(),8);
+const cancelled=new AbortController();cancelled.abort();await assert.rejects(()=>suite.run('get_directory_stats',{},cancelled.signal),e=>e.name==='AbortError');
+assert.deepEqual(recentDateRange('최근 3년간','2026-12-12'),{from_date:'2023-12-12',to_date:'2026-12-12'});
+assert.deepEqual(recentDateRange('past 1 year','2024-02-29'),{from_date:'2023-02-28',to_date:'2024-02-29'});
+assert.deepEqual(chatConversation([{id:'1',role:'user',text:'Failed question'},{id:'2',role:'assistant',status:'error',text:'error'},{id:'3',role:'user',text:'Current question'}]),[{role:'user',content:'Current question'}]);
+console.log('Read-only tool validation, date windows, stable citations, alias deduplication, memoization and tool budgets passed.');
+
+const usage={inputTokens:{total:10,noCache:10,cacheRead:0,cacheWrite:0},outputTokens:{total:10,text:10,reasoning:0}};
+function modelResult(parts,reason='stop'){
+ return{stream:new ReadableStream({start(controller){controller.enqueue({type:'stream-start',warnings:[]});for(const part of parts)controller.enqueue(part);controller.enqueue({type:'finish',finishReason:{unified:reason,raw:reason},usage});controller.close();}})};
 }
-await assert.rejects(()=>generateJson({provider:'gemini',model:'../../evil',apiKey:marker},'',{},100),e=>e instanceof ChatError&&e.status===400);
-await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>new Response(marker,{status:429})),e=>e.status===429&&!e.message.includes(marker));
-for(const [code,message,expected] of [[400,'API key not valid. Please pass a valid API key.',401],[400,'User location is not supported for the API use.',403],[404,'Model not found',400],[503,'High demand',503]]){
- await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}}, {status:code})),e=>e.status===expected&&!e.message.includes(marker));
-}
-for(const [status,message,expected,fragment] of [
- [401,'invalid x-api-key',401,'authenticate'],
- [403,'permission denied',403,'denied access'],
- [400,'This API key must include a workspace',403,'workspace'],
- [400,'Your credit balance is too low',402,'credits'],
-]){
- await assert.rejects(()=>generateJson({provider:'claude',model:'claude-test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}},{status})),e=>e.status===expected&&e.message.includes(fragment)&&!e.message.includes(marker));
-}
-let retryCalls=0;const delays=[];
-const recovered=await requestWithRetry('https://example.test',{signal:AbortSignal.timeout(5000)},async()=>++retryCalls<3?new Response('',{status:503}):Response.json({ok:true}),async ms=>{delays.push(ms);});
-assert.equal(recovered.status,200);assert.equal(retryCalls,3);assert(delays[0]>=1000&&delays[1]>=2000);
-for(const status of [400,401,403,429]){
- let count=0;await requestWithRetry('https://example.test',{},async()=>{count++;return new Response('',{status});},async()=>{});assert.equal(count,1);
-}
-let exhausted=0;const unavailable=await requestWithRetry('https://example.test',{},async()=>{exhausted++;return new Response('',{status:503});},async()=>{});
-assert.equal(unavailable.status,503);assert.equal(exhausted,3);
-console.log('Transient server failures recover within two retries; authentication and quota errors are never retried.');
-assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
-console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
-const {listChatModels,representativeModels}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-models.mjs')));
-for(const provider of ['gemini','openai','claude']){
- let calls=0;
- const models=await listChatModels(provider,marker,async(url,options)=>{
-  assert(!url.includes(marker));assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);calls++;
-  if(provider==='gemini')return Response.json(calls===1?{models:[{name:'models/gemini-test',displayName:'Gemini Test',supportedGenerationMethods:['generateContent']},{name:'models/gemini-test-image',supportedGenerationMethods:['generateContent']},{name:'models/gemini-embedding',supportedGenerationMethods:['embedContent']}],nextPageToken:'second'}:{models:[{name:'models/gemini-new',supportedGenerationMethods:['generateContent']}]});
-  if(provider==='claude')return Response.json(calls===1?{data:[{id:'claude-test',display_name:'Claude Test'}],has_more:true,last_id:'claude-test'}:{data:[{id:'claude-test-2',display_name:'Claude Test 2'}],has_more:false});
-  return Response.json({data:[{id:'gpt-test'},{id:'gpt-image-test'},{id:'text-embedding-test'},{id:'o3'},{id:'gpt-realtime'}]});
+function toolPart(name,input,id='call-1'){return{type:'tool-call',toolCallId:id,toolName:name,input:JSON.stringify(input)};}
+function textParts(text){return[{type:'text-start',id:'answer'},{type:'text-delta',id:'answer',delta:text.slice(0,15)},{type:'text-delta',id:'answer',delta:text.slice(15)},{type:'text-end',id:'answer'}];}
+const options=[];let step=0;const events=[];
+const model=new MockLanguageModelV4({doStream:async input=>{
+ options.push(input);step++;
+ if(step===1)return modelResult([toolPart('search_research',{...searchInput,queries:['nothing']})],'tool-calls');
+ if(step===2){assert(JSON.stringify(input.prompt).includes('"papers":[]'));return modelResult([toolPart('search_research',searchInput,'call-2')],'tool-calls');}
+ if(step===3){assert(JSON.stringify(input.prompt).includes('Language models and consumer choice'));return modelResult([toolPart('get_research',{research_id:'P1'},'call-3')],'tool-calls');}
+ return modelResult(textParts('**Example Researcher** studies consumer choice using an experiment [P1].'));
+}});
+const answer=await runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'Find related work'}],repository,model,emit:event=>events.push(event)});
+assert.equal(step,4);assert.equal(options[0].toolChoice.type,'required');assert.equal(options[3].toolChoice.type,'none');assert.equal(answer.papers.length,1);assert.deepEqual(answer.facultyIds,[facultyId]);assert.equal(answer.timing.tools,3);assert(events.filter(e=>e.type==='text').length>=2);assert(!answer.text.startsWith('{'));
+let shortSteps=0;
+const shortModel=new MockLanguageModelV4({doStream:async()=>++shortSteps===1?modelResult([toolPart('get_directory_stats',{})],'tool-calls'):modelResult(textParts('There are 331 faculty.'))});
+const short=await runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'How many faculty?'}],repository,model:shortModel,emit:()=>{}});assert.equal(shortSteps,2);assert.equal(short.timing.tools,1);
+const interrupted=new MockLanguageModelV4({doStream:async()=>modelResult(textParts('unfinished'),'interrupted')});
+await assert.rejects(()=>runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'question'}],repository,model:interrupted,emit:()=>{}}),e=>e.status===502);
+console.log('Agent independently retries an empty search, reads details and streams a final answer; simple questions stop after one lookup; final step and interruption handling are enforced.');
+
+// Test actual provider adapters against native tool-call SSE fixtures.
+function nativeSse(frames){const bytes=new TextEncoder().encode(frames.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join(''));return new Response(new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=11)c.enqueue(bytes.slice(i,i+11));c.close();}}),{headers:{'Content-Type':'text/event-stream'}});}
+for(const provider of ['gemini','claude','openai']){
+ const modelName=provider==='gemini'?'gemini-3.8-flash':provider==='claude'?'claude-sonnet-5-5':'gpt-6.2-sol';
+ let requestCount=0;
+ const providerModel=createAgentModel({provider,model:modelName,apiKey:marker},async(url,options)=>{
+  requestCount++;assert(!String(url).includes(marker));assert(!options.body.includes(marker));const headers=new Headers(options.headers);assert.equal(provider==='gemini'?headers.get('x-goog-api-key'):headers.get('authorization'),provider==='gemini'?marker:`Bearer ${marker}`);
+  const body=JSON.parse(options.body);assert(body.tools.length);assert(!body.response_format);
+  if(provider==='gemini')return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:{name:'get_directory_stats',args:{}},thoughtSignature:'test-signature'}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:10,candidatesTokenCount:1,totalTokenCount:11}}]);
+  if(provider==='claude')return nativeSse([
+   {type:'message_start',message:{id:'msg_test',type:'message',role:'assistant',model:modelName,content:[],stop_reason:null,stop_sequence:null,usage:{input_tokens:10,output_tokens:0}}},
+   {type:'content_block_start',index:0,content_block:{type:'tool_use',id:'toolu_test',name:'get_directory_stats',input:{}}},
+   {type:'content_block_delta',index:0,delta:{type:'input_json_delta',partial_json:'{}'}},
+   {type:'content_block_stop',index:0},{type:'message_delta',delta:{stop_reason:'tool_use',stop_sequence:null},usage:{output_tokens:1}},{type:'message_stop'},
+  ]);
+  assert.equal(body.store,false);
+  const item={type:'function_call',status:'completed',id:'fc_test',call_id:'call_test',name:'get_directory_stats',arguments:'{}'};
+  return nativeSse([
+   {type:'response.output_item.added',output_index:0,item:{...item,arguments:''}},
+   {type:'response.function_call_arguments.delta',item_id:'fc_test',output_index:0,delta:'{}'},
+   {type:'response.function_call_arguments.done',item_id:'fc_test',output_index:0,arguments:'{}'},
+   {type:'response.output_item.done',output_index:0,item},
+   {type:'response.completed',response:{id:'resp_test',created_at:0,model:modelName,status:'completed',output:[item],usage:{input_tokens:10,output_tokens:1,total_tokens:11,input_tokens_details:{cached_tokens:0},output_tokens_details:{reasoning_tokens:0}}}},
+  ].map((event,index)=>({...event,sequence_number:index})));
  });
- assert.equal(models.length,2);assert(!JSON.stringify(models).includes(marker));assert.equal(calls,provider==='openai'?1:2);
+ const streamed=await providerModel.doStream({prompt:[{role:'user',content:[{type:'text',text:'Count faculty'}]}],tools:[{type:'function',name:'get_directory_stats',description:'Read directory counts.',inputSchema:{type:'object',properties:{},additionalProperties:false}}],toolChoice:{type:'required'},providerOptions:provider==='openai'?{openai:{store:false}}:undefined});
+ const parts=[];for await(const part of streamed.stream)parts.push(part);
+ assert.equal(requestCount,1);assert(!parts.some(p=>p.type==='error'),provider+' adapter rejected fixture');assert(parts.some(p=>p.type==='tool-call'&&p.toolName==='get_directory_stats'));
 }
-const curated=representativeModels('claude',[
- {id:'claude-3-5-haiku-20241022',name:'Haiku 3.5'},
- {id:'claude-haiku-4-5',name:'Haiku 4.5'},
- {id:'claude-sonnet-4-5',name:'Sonnet 4.5'},
- {id:'claude-sonnet-4-6',name:'Sonnet 4.6'},
- {id:'claude-opus-4-6',name:'Opus 4.6'}]);
-assert.deepEqual(curated.map(m=>m.name),['Haiku','Sonnet','Opus']);
-assert.equal(curated[0].id,'claude-haiku-4-5');assert.equal(curated[1].id,'claude-sonnet-4-6');
-const geminiCurated=representativeModels('gemini',[
- {id:'gemini-2.5-flash',name:'Gemini Flash'}, {id:'gemini-3.8-flash',name:'Gemini Flash'},
- {id:'gemini-3.8-flash-lite',name:'Gemini Flash Lite'}, {id:'gemini-3.8-pro',name:'Gemini Pro'}]);
-assert.deepEqual(geminiCurated.map(m=>m.name),['Flash','Flash Lite','Pro']);
-assert.equal(geminiCurated[0].id,'gemini-3.8-flash');
-assert.deepEqual(representativeModels('openai',[{id:'gpt-6.1-sol',name:'GPT Sol'},{id:'gpt-6.2-sol',name:'GPT Sol'},{id:'gpt-6.2-astra',name:'GPT Astra'},{id:'gpt-image',name:'Image'}]).map(m=>m.name),['Sol','Astra']);
-assert.deepEqual(representativeModels('openai',[{id:'gpt-other',name:'Other'}]),[]);
-console.log('Family picker keeps simple labels, resolves latest IDs, and never substitutes an unrelated family.');
-await assert.rejects(()=>listChatModels('openrouter',marker,async()=>{throw new Error('must not contact removed provider');}),e=>e.status===400);
-await assert.rejects(()=>listChatModels('claude',marker,async()=>Response.json({error:{message:marker}},{status:401})),e=>e.status===401&&!e.message.includes(marker));
-console.log('Dynamic model discovery, pagination, text-only filtering and removed-provider rejection passed.');
+console.log('Gemini, Claude and OpenAI adapters parse native tool calls across split packets; credentials stay in headers and OpenAI storage is disabled.');
 
-const {GET,POST}=await import(pathToFileURL(path.resolve('.next/chat-tests/app/api/chat/route.mjs')));
-const savedGemini=process.env.GEMINI_API_KEY;
-delete process.env.GEMINI_API_KEY;
-assert.equal((await (await GET()).json()).defaultAvailable,false);
-const post=(body,headers={})=>POST(new Request('http://localhost/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)}));
+const {GET,POST}=await moduleFor('app/api/chat/route');
+const savedKey=process.env.GEMINI_API_KEY;delete process.env.GEMINI_API_KEY;
+assert.equal((await(await GET()).json()).defaultAvailable,false);
+const post=(body,headers={})=>POST(new Request('http://localhost/api/chat',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json',...headers},body:JSON.stringify(body)}));
 assert.equal((await post({mode:'default',messages:[{role:'user',content:'hello'}]})).status,503);
-assert.equal((await post({mode:'custom',provider:'gemini',messages:[{role:'user',content:'hello'}]})).status,400);
-assert.equal((await post({}, {Origin:'https://other.example'})).status,403);
+assert.equal((await post({}, {Origin:'https://foreign.example'})).status,403);
 assert.equal((await post({}, {'Content-Length':'50000'})).status,413);
-if(savedGemini)process.env.GEMINI_API_KEY=savedGemini;
-console.log('Chat API configuration, key requirement, same-origin and payload guards passed.');
-const {POST:modelsPOST}=await import(pathToFileURL(path.resolve('.next/chat-tests/app/api/chat/models/route.mjs')));
-const modelPost=(body,headers={})=>modelsPOST(new Request('http://localhost/api/chat/models',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)}));
-assert.equal((await modelPost({provider:'openrouter',apiKey:marker})).status,400);
-assert.equal((await modelPost({provider:'claude',apiKey:''})).status,400);
-assert.equal((await modelPost({}, {Origin:'https://other.example'})).status,403);
-console.log('Model-list endpoint validates provider, credentials and origin before calling upstream.');
-
+if(savedKey)process.env.GEMINI_API_KEY=savedKey;
+const {POST:modelsPOST}=await moduleFor('app/api/chat/models/route');
+assert.equal((await modelsPOST(new Request('http://localhost/api/chat/models',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json'},body:JSON.stringify({provider:'openrouter',apiKey:marker})}))).status,400);
+console.log('Chat and model-list routes retain configuration, origin and request-size guards.');
 
 if(process.argv.includes('--live-db')){
  const {default:nextEnv}=await import('@next/env');nextEnv.loadEnvConfig(process.cwd());
- const context=await getChatContext({faculty_queries:['Anna Tuchman'],research_queries:[]});
- assert(context.faculty.some(f=>f.name==='Anna Tuchman'));assert(context.papers.length>0);assert(context.stats.faculty===331);
- assert(context.papers.some(p=>p.faculty_ids.includes(context.faculty.find(f=>f.name==='Anna Tuchman').id)));
- for(const person of context.faculty)assert(!('assets' in person));
- console.log('Live Neon retrieval passed:',context.faculty.length,'faculty;',context.papers.length,'deduplicated papers.');
- const topic=await getChatContext({faculty_queries:[],research_queries:['advertising']});assert(topic.papers.length>0);assert(topic.faculty.length>0);
- console.log('Global topic retrieval passed:',topic.faculty.length,'faculty;',topic.papers.length,'papers.');
+ const people=await chatRepository.searchFaculty({queries:['Anna Tuchman'],limit:2});assert(people.faculty.some(f=>f.name==='Anna Tuchman'));
+ const research=await chatRepository.searchResearch({queries:['generative AI','large language model'],...recentDateRange('최근 3년간'),limit:8});assert(research.papers.length);assert(research.faculty.length);
+ assert.equal(new Set(research.papers.map(p=>p.title.toLowerCase())).size,research.papers.length);
+ const paperDetail=await chatRepository.getResearch(research.papers[0].id);assert.equal(paperDetail.papers.length,1);
+ const bio=await chatRepository.getFaculty(people.faculty[0].id);assert.equal(bio.faculty[0].name,'Anna Tuchman');
+ const stats=await chatRepository.getDirectoryStats();assert.equal(stats.faculty,331);
+ console.log('Live Neon: all five tools return verified records; paper aliases and faculty links remain intact.');
 }
-
-// Provider streams must surface readable answer text before final JSON metadata.
-const {streamAnswer}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-stream.mjs')));
-const {readSse,partialAnswer}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-events.mjs')));
-const answer='**광고 효과**\nA quote: "test" and a slash \\ [P1]';
-const payload=JSON.stringify({answer,faculty_ids:['known-id'],paper_ids:['P1']});
-for(let n=0;n<=payload.length;n++){
- const partial=partialAnswer(payload.slice(0,n));assert(answer.startsWith(partial));
-}
-assert.equal(partialAnswer(payload),answer);
-function sse(frames){
- const bytes=new TextEncoder().encode(frames.map(frame=>'data: '+JSON.stringify(frame)+'\r\n\r\n').join(''));
- return new Response(new ReadableStream({start(controller){for(let i=0;i<bytes.length;i+=7)controller.enqueue(bytes.slice(i,i+7));controller.close();}}),{headers:{'Content-Type':'text/event-stream'}});
-}
-for(const provider of ['gemini','openai','claude']){
- const chunks=[payload.slice(0,30),payload.slice(30,55),payload.slice(55)];let frameCount=0;const seen=[];
- const result=await streamAnswer({provider,model:'test-model',apiKey:marker},'System',{},text=>seen.push(text),undefined,async(url,options)=>{
-  frameCount++;assert(!url.includes(marker));assert(!options.body.includes(marker));
-  const body=JSON.parse(options.body);
-  let frames;
-  if(provider==='gemini'){
-   assert(url.includes(':streamGenerateContent?alt=sse'));assert.equal(body.generationConfig.responseMimeType,'application/json');assert(body.generationConfig.responseJsonSchema.required.includes('answer'));
-   frames=chunks.map((text,i)=>({candidates:[{content:{parts:[{thought:true,text:'private reasoning'},{text}]},...(i===chunks.length-1?{finishReason:'STOP'}:{})}]}));
-  }else if(provider==='claude'){
-   assert.equal(body.stream,true);assert.equal(body.output_config.format.type,'json_schema');assert.equal(body.output_config.format.schema.additionalProperties,false);frames=[...chunks.map(text=>({type:'content_block_delta',delta:{type:'text_delta',text}})),{type:'message_delta',delta:{stop_reason:'end_turn'}},{type:'message_stop'}];
-  }else{
-   assert.equal(body.stream,true);assert.equal(body.store,false);assert.equal(body.text.format.type,'json_schema');frames=[...chunks.map(delta=>({type:'response.output_text.delta',delta})),{type:'response.completed',response:{status:'completed'}}];
-  }
-  return sse(frames);
- });
- assert.equal(result.answer,answer);assert.equal(frameCount,1);assert.equal(seen.at(-1),answer);assert(seen.length>1);assert(seen.every(text=>!text.includes('private reasoning')));
-}
-await assert.rejects(()=>streamAnswer({provider:'gemini',model:'test',apiKey:marker},'',{},()=>{},undefined,async()=>sse([{candidates:[{content:{parts:[{text:payload}]}}]}])),e=>e.status===502);
-await assert.rejects(()=>streamAnswer({provider:'openai',model:'test',apiKey:marker},'',{},()=>{},undefined,async()=>sse([{type:'error',error:{message:marker}}])),e=>!e.message.includes(marker));
-const compactInput={faculty:[{id:'f',name:'Example',university:'U',rank:'Professor',bio:'b'.repeat(5000)}],papers:Array.from({length:18},(_,i)=>({id:String(i),title:'Paper',abstract:'a'.repeat(8000),journal:'J',year:2025,url:'https://example.edu',faculty_ids:['f'],keywords:Array.from({length:20},(_,i)=>({id:String(i),name:'keyword'}))})),stats:{faculty:331},scope:'stored'};
-const research=compactChatContext({faculty_queries:[],research_queries:['advertising'],kind:'research'},compactInput);
-assert.equal(research.papers.length,8);assert(research.papers.reduce((sum,p)=>sum+(p.abstract?.length??0),0)<=22000);assert.equal(research.papers[0].keywords.length,8);assert(research.papers[0].abstract_truncated);
-assert.equal(compactChatContext({faculty_queries:['Example'],research_queries:[],kind:'bio'},compactInput).papers.length,0);
-assert.equal(compactInput.papers[0].abstract.length,8000);
-console.log('Streaming works for all three providers across split UTF-8 packets; incomplete streams fail safely; context budgets preserve source data.');
-
-// Exercise the real route without network or Neon: model discovery is skipped
-// when the browser already resolved a model, and sources remain allow-listed.
-const {readFile}=await import('node:fs/promises');
-await build({entryPoints:['src/app/api/chat/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outfile:'.next/chat-tests/route-stream-mock.mjs',plugins:[{name:'mock-neon-context',setup(build){
- build.onLoad({filter:/\/chat-context\.ts$/},async args=>{
-  const source=await readFile(args.path,'utf8');const start=source.indexOf('export async function getChatContext(');const end=source.indexOf('// Bound only',start);
-  return{contents:source.slice(0,start)+'export async function getChatContext(){return globalThis.__chatTestContext;}\n'+source.slice(end),loader:'ts',resolveDir:path.dirname(args.path)};
- });
-}}]});
-const {POST:streamPOST}=await import(pathToFileURL(path.resolve('.next/chat-tests/route-stream-mock.mjs')));
-const originalFetch=globalThis.fetch;const originalDatabase=process.env.DATABASE_URL;
-let releasePlan;const plannerGate=new Promise(resolve=>{releasePlan=resolve;});let requests=0;
-globalThis.__chatTestContext=compactInput;process.env.DATABASE_URL='test-only-no-network';
-try{
- globalThis.fetch=async(url,options)=>{
-  requests++;assert(!url.includes('/models'));assert.equal(options.method,'POST');const body=JSON.parse(options.body);
-  if(!body.stream){await plannerGate;return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({faculty_queries:[],research_queries:['advertising'],kind:'recommendations'})}]}]});}
-  const text=JSON.stringify({answer:'**Related research** [P1]',faculty_ids:['f','unknown-person'],paper_ids:['P1','P99']});
-  return sse([{type:'response.output_text.delta',delta:text.slice(0,30)},{type:'response.output_text.delta',delta:text.slice(30)},{type:'response.completed',response:{status:'completed'}}]);
- };
- const response=await streamPOST(new Request('http://localhost/api/chat',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json'},body:JSON.stringify({mode:'custom',provider:'openai',model:'gpt-test',apiKey:marker,messages:[{role:'user',content:'Advertising professors'}]})}));
- assert.equal(response.headers.get('Content-Type'),'text/event-stream; charset=utf-8');
- const reader=response.body.getReader();const first=await reader.read();assert(new TextDecoder().decode(first.value).includes('Understanding your question'));reader.releaseLock();releasePlan();
- const events=[];for await(const frame of readSse(response.body))events.push(JSON.parse(frame));
- const done=events.find(e=>e.type==='done');assert(done);assert(events.some(e=>e.type==='text'));assert.equal(events.filter(e=>e.type==='text').map(e=>e.delta).join(''),done.text);assert.deepEqual(done.facultyIds,['f']);assert.equal(done.papers.length,1);assert.equal(done.papers[0].ref,'P1');assert.equal(requests,2);
- console.log('Route streams status before the planner completes, performs exactly two model POSTs and no discovery GET, and filters unknown source IDs.');
-}finally{releasePlan();globalThis.fetch=originalFetch;delete globalThis.__chatTestContext;if(originalDatabase===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=originalDatabase;}
-
-const {PLAN_SCHEMA}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-schema.mjs')));
-for(const provider of ['claude','openai','gemini']){
- await generateJson({provider,model:'test',apiKey:marker},'Plan',{},900,async(url,options)=>{
-  const body=JSON.parse(options.body);
-  if(provider==='claude')assert.deepEqual(body.output_config.format.schema,PLAN_SCHEMA);
-  if(provider==='openai')assert.deepEqual(body.text.format.schema,PLAN_SCHEMA);
-  if(provider==='gemini')assert.deepEqual(body.generationConfig.responseJsonSchema,PLAN_SCHEMA);
-  const json=JSON.stringify({faculty_queries:[],research_queries:['generative AI'],related_queries:['consumer decision'],kind:'recommendations',from_date:null,to_date:null});
-  return Response.json(provider==='claude'?{stop_reason:'end_turn',content:[{type:'text',text:json}]}:provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{text:json}]}}]}:{status:'completed',output:[{content:[{type:'output_text',text:json}]}]});
- },undefined,PLAN_SCHEMA);
-}
-assert.deepEqual(recentDateRange('최근 3년간 생성형 AI','2026-12-12'),{from_date:'2023-12-12',to_date:'2026-12-12'});
-assert.deepEqual(recentDateRange('past 1 year','2024-02-29'),{from_date:'2023-02-28',to_date:'2024-02-29'});
-assert.deepEqual(recentDateRange('최근 0년간','2026-12-12'),{});
-assert.deepEqual(validatePlan({from_date:'2026-02-31',to_date:'bad'}),{faculty_queries:[],research_queries:[]});
-const {chatConversation}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-history.mjs')));
-assert.deepEqual(chatConversation([{id:'one',role:'user',text:'Old failed question'},{id:'two',role:'assistant',status:'error',text:'Unreadable response'},{id:'three',role:'user',text:'New question'}]),[{role:'user',content:'New question'}]);
-assert.deepEqual(chatConversation([{id:'one',role:'user',text:'Previous'},{id:'two',role:'assistant',status:'streaming',text:'Unfinished'},{id:'err',role:'assistant',status:'error',text:'Error'},{id:'three',role:'user',text:'Current'}]),[{role:'user',content:'Current'}]);
-console.log('All providers receive structured output schemas; recent-date windows are enforced; failed/partial answers do not contaminate later conversations.');

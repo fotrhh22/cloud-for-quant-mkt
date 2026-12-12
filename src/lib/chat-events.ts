@@ -12,18 +12,3 @@ export async function* readSse(body:ReadableStream<Uint8Array>){
   }
  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-// Extract only the answer string while its surrounding JSON is still arriving.
-// Incomplete escapes are held until the next delta; final JSON is validated later.
-export function partialAnswer(json:string){
- const match=/(?:^|[,{])\s*"answer"\s*:\s*"/.exec(json);if(!match)return '';
- const start=match.index+match[0].length;let end=start;
- for(let i=start;i<json.length;i++){
-  if(json[i]==='"')break;
-  if(json[i]==='\\'){
-   if(i+1>=json.length)break;
-   if(json[i+1]==='u'){if(i+5>=json.length)break;i+=5;}else i++;
-  }
-  end=i+1;
- }
- try{return JSON.parse('"'+json.slice(start,end)+'"') as string;}catch{return '';}
-}

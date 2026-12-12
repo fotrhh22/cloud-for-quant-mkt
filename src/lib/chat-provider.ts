@@ -1,4 +1,3 @@
-import { jsonOutput, type JsonSchema } from './chat-schema';
 export const providerNames = ['gemini', 'openai', 'claude'] as const;
 export type Provider = typeof providerNames[number];
 export const CLAUDE_API_VERSION = '2026-10-21';
@@ -10,13 +9,9 @@ export type ModelConnection = {provider:Provider;model:string;apiKey:string};
 export class ChatError extends Error {
   constructor(public status:number, message:string){super(message);}
 }
-export function parseModelJson(text:string):Record<string,unknown>{
-  try{const value=JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, ''));if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}
-  catch{throw new ChatError(502,'The model returned an unreadable response. Please try again.');}
-}
 // Only explicit transient HTTP failures are retried; never retry credentials,
 // permissions, quota errors or ambiguous network failures.
-export async function requestWithRetry(url:string,options:RequestInit,request:typeof fetch=fetch,wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+export async function requestWithRetry(url:RequestInfo|URL,options:RequestInit,request:typeof fetch=fetch,wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  for(let attempt=0;;attempt++){
   const response=await request(url,options);
   if(![502,503,504].includes(response.status)||attempt>=2)return response;
@@ -25,34 +20,6 @@ export async function requestWithRetry(url:string,options:RequestInit,request:ty
   options.signal?.throwIfAborted();
  }
 }
-export async function generateJson(connection:ModelConnection, system:string, input:unknown, maxTokens=2500, request:typeof fetch=fetch, signal?:AbortSignal, schema?:JsonSchema){
-  const {provider,model,apiKey}=connection;
-  if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(model)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider, model, and API key.');
-  if(provider==='gemini'&&!/^[a-zA-Z0-9._-]+$/.test(model))throw new ChatError(400,'Invalid Gemini model name.');
-  const gemini=provider==='gemini';const claude=provider==='claude';
-  const url=gemini?`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`:claude?'https://api.anthropic.com/v1/messages':'https://api.openai.com/v1/responses';
-  const headers:Record<string,string>={'Content-Type':'application/json',...providerHeaders(provider,apiKey)};
-  const prompt=JSON.stringify(input);
-  const body=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',...(schema?{responseJsonSchema:schema}:{}),maxOutputTokens:maxTokens,...(model.startsWith('gemini-3')?{thinkingConfig:{thinkingLevel:'low'}}:{})}}:claude?{model,system,messages:[{role:'user',content:prompt}],max_tokens:maxTokens,...jsonOutput(provider,schema)}:{model,instructions:system,input:prompt,max_output_tokens:maxTokens,store:false,...jsonOutput(provider,schema)};
-  let response:Response;
-  try{response=await requestWithRetry(url,{method:'POST',headers,body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000),cache:'no-store'},request);}
-  catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}
-  await checkProviderResponse(response,provider);
-  const data=await response.json();
-  if(gemini){
-    const candidate=data.candidates?.[0];
-    if(candidate?.finishReason!=='STOP')throw new ChatError(502,'The model response was blocked or incomplete.');
-    return parseModelJson((candidate.content?.parts??[]).filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join(''));
-  }
-  if(claude){
-    if(data.stop_reason!=='end_turn')throw new ChatError(502,'The model response was incomplete.');
-    return parseModelJson((data.content??[]).filter((p:{type:string})=>p.type==='text').map((p:{text?:string})=>p.text??'').join(''));
-  }
-  if(data.status!=='completed')throw new ChatError(502,'The model response was incomplete.');
-  const text=(data.output??[]).flatMap((item:{content?:{type:string;text?:string}[]})=>item.content??[]).filter((p:{type:string})=>p.type==='output_text').map((p:{text?:string})=>p.text??'').join('');
-  return parseModelJson(text);
-}
-
 export async function checkProviderResponse(response:Response,provider:Provider){
   if(!response.ok){
     // Use upstream text only for classification. Never expose/log the raw body.

@@ -176,6 +176,7 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
         const event=JSON.parse(frame);
         if(event.type==='error')throw new Error(event.error||'The answer was interrupted. Please retry.');
         if(event.type==='status'){setChatStatus(event.text);continue;}
+        if(event.type==='reset'){streamedText='';created=false;setMessages(m=>m.filter(item=>item.id!==answerId));continue;}
         if(event.type==='text'||event.type==='done'){
          streamedText=event.type==='done'?event.text:streamedText+(event.delta??'');
          const now=performance.now();if(event.type==='text'&&created&&now-paintedAt<50)continue;paintedAt=now;
