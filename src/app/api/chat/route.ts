@@ -1,3 +1,4 @@
+import { isAllowedChatOrigin } from '@/lib/chat-origin';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { ChatError, generateJson, type ModelConnection, type Provider } from '@/lib/chat-provider';
 import { getChatContext, validatePlan } from '@/lib/chat-context';
@@ -19,12 +20,12 @@ const ANSWER=`You are the Quant Marketing Cloud research assistant. Answer using
 export async function GET(){return Response.json({defaultAvailable:Boolean(process.env.GEMINI_API_KEY),defaultModel:process.env.GEMINI_CHAT_MODEL||'gemini-3.8-flash'},{headers});}
 export async function POST(request:Request){
  try{
-  const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)throw new ChatError(403,'Use the chat from this website.');
+  if(!isAllowedChatOrigin(request))throw new ChatError(403,'Use the chat from this website.');
   if(Number(request.headers.get('content-length')??0)>40000)throw new ChatError(413,'The conversation is too long.');
   const raw=await request.text();if(raw.length>40000)throw new ChatError(413,'The conversation is too long.');
   let body;try{body=JSON.parse(raw);}catch{throw new ChatError(400,'Invalid chat request.');}
   if(!body||!['default','custom'].includes(body.mode)||!Array.isArray(body.messages)||body.messages.length<1||body.messages.length>9||body.messages.some((m:{role?:string;content?:string})=>!m||!['user','assistant'].includes(m.role??'')||typeof m.content!=='string'||m.content.length>6000)||body.messages.at(-1)?.role!=='user')throw new ChatError(400,'Invalid chat request.');
-  const connection:ModelConnection=body.mode==='default'?{provider:'gemini',model:process.env.GEMINI_CHAT_MODEL||'gemini-3.8-flash',apiKey:process.env.GEMINI_API_KEY||''}:{provider:body.provider as Provider,model:typeof body.model==='string'?body.model:'',apiKey:typeof body.apiKey==='string'?body.apiKey.trim():''};
+  const connection:ModelConnection=body.mode==='default'?{provider:'gemini',model:process.env.GEMINI_CHAT_MODEL||'gemini-3.8-flash',apiKey:(process.env.GEMINI_API_KEY||'').trim()}:{provider:body.provider as Provider,model:typeof body.model==='string'?body.model:'',apiKey:typeof body.apiKey==='string'?body.apiKey.trim():''};
   if(!providerNames.includes(connection.provider))throw new ChatError(400,'Unsupported provider.');
   if(!connection.apiKey)throw new ChatError(body.mode==='default'?503:400,body.mode==='default'?'Default Gemini is not configured on this server. Use your own key or ask the administrator to add GEMINI_API_KEY.':'Enter your API key.');
   if(!process.env.DATABASE_URL)throw new ChatError(503,'The research database is not configured.');

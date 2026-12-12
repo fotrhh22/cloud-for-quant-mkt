@@ -2,10 +2,18 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/app/api/chat/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/app/api/chat/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const {generateJson,ChatError}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-provider.mjs')));
 const {validatePlan,getChatContext}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-context.mjs')));
 const marker='test-key-not-a-real-secret';
+const {isAllowedChatOrigin}=await import(pathToFileURL(path.resolve('.next/chat-tests/lib/chat-origin.mjs')));
+assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
+assert(isAllowedChatOrigin(new Request('http://localhost:3000/api/chat',{headers:{Origin:'http://127.0.0.1:3000'}}),true));
+assert(!isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:4000'}}),true));
+assert(!isAllowedChatOrigin(new Request('https://quant-marketing-cloud.fotrhh22.workers.dev/api/chat',{headers:{Origin:'http://localhost:3000'}}),false));
+assert(!isAllowedChatOrigin(new Request('http://localhost:3000/api/chat',{headers:{Origin:'null'}}),true));
+console.log('Local alias origins pass; foreign origins, mismatched ports and null origins fail.');
+
 for(const provider of ['gemini','openai','openrouter']){
  const value=await generateJson({provider,model:provider==='openrouter'?'google/test-model':'test-model',apiKey:marker},'System instruction',{question:'advertising'},100,async(url,options)=>{
   assert(!url.includes(marker));assert(!options.body.includes(marker));assert(!JSON.parse(options.body).tools);
@@ -16,6 +24,9 @@ for(const provider of ['gemini','openai','openrouter']){
 }
 await assert.rejects(()=>generateJson({provider:'gemini',model:'../../evil',apiKey:marker},'',{},100),e=>e instanceof ChatError&&e.status===400);
 await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>new Response(marker,{status:429})),e=>e.status===429&&!e.message.includes(marker));
+for(const [code,message,expected] of [[400,'API key not valid. Please pass a valid API key.',401],[400,'User location is not supported for the API use.',403],[404,'Model not found',400],[503,'High demand',502]]){
+ await assert.rejects(()=>generateJson({provider:'gemini',model:'test',apiKey:marker},'',{},100,async()=>Response.json({error:{message}}, {status:code})),e=>e.status===expected&&!e.message.includes(marker));
+}
 assert.deepEqual(validatePlan({faculty_queries:['Anna Tuchman','Anna Tuchman',13],research_queries:['advertising']}),{faculty_queries:['Anna Tuchman'],research_queries:['advertising']});
 console.log('Provider request isolation, secret redaction, quotas, and search validation passed.');
 const {GET,POST}=await import(pathToFileURL(path.resolve('.next/chat-tests/app/api/chat/route.mjs')));

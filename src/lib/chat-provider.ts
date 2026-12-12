@@ -21,10 +21,25 @@ export async function generateJson(connection:ModelConnection, system:string, in
   try{response=await request(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),cache:'no-store'});}
   catch{throw new ChatError(504,'The model request timed out or could not connect. Please try again.');}
   if(!response.ok){
-    if(response.status===401||response.status===403)throw new ChatError(401,'The provider rejected the API key or model access.');
-    if(response.status===429)throw new ChatError(429,'The provider quota or rate limit was reached. Please try again later.');
-    if(response.status===400||response.status===404)throw new ChatError(400,'The selected model or request is not supported by this provider.');
-    throw new ChatError(502,'The model provider is temporarily unavailable.');
+    // Use upstream text only for classification. Never expose/log the raw body.
+    const failure=await response.json().catch(()=>({}));
+    const message=String(failure.error?.message??'').toLowerCase();
+    const reasons=(failure.error?.details??[]).map((d:{reason?:string})=>d.reason);
+    let reason='provider_unavailable';
+    if(response.status===429)reason='quota_exceeded';
+    else if(reasons.includes('API_KEY_INVALID')||/api key (?:not valid|invalid|expired)|invalid api key/.test(message))reason='invalid_api_key';
+    else if(/location is not supported|country.*not supported|region.*not supported/.test(message))reason='unsupported_location';
+    else if(response.status===401||response.status===403)reason='key_access_denied';
+    else if(response.status===404)reason='model_not_found';
+    else if(response.status===400)reason='invalid_request';
+    console.warn('chat_provider_error',{provider,httpStatus:response.status,reason});
+    if(reason==='invalid_api_key')throw new ChatError(401,'The provider reports an invalid or expired API key. Replace the key in Connection settings, or ask the administrator to update the default Gemini key.');
+    if(reason==='unsupported_location')throw new ChatError(403,'Gemini rejected the server location. Use another provider or a supported hosting region.');
+    if(reason==='key_access_denied')throw new ChatError(401,'The provider rejected the API key restrictions or model access.');
+    if(reason==='quota_exceeded')throw new ChatError(429,'The provider quota or rate limit was reached. Please try again later.');
+    if(reason==='model_not_found')throw new ChatError(400,'The selected model was not found or is unavailable to this project.');
+    if(reason==='invalid_request')throw new ChatError(400,'The provider rejected the request settings. Please try another compatible chat model.');
+    throw new ChatError(502,'The model provider is temporarily unavailable. Please try again later.');
   }
   const data=await response.json();
   if(gemini){
