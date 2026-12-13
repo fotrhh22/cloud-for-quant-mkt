@@ -261,13 +261,13 @@
     "sourceFile": "pic/florida.png"
   },
   "u30": {
-    "viewBox": "6 21 288 45",
+    "viewBox": "2 16 295 264",
     "imageWidth": 300,
-    "imageHeight": 90,
-    "widthPercent": 122,
-    "heightPercent": 36.12,
-    "sha256": "85e2a3428a7e04e1753d9336e54d5fa8b51084f466e4ddd6b9d31bac61c403f9",
-    "sourceFile": "pic/ohio.png"
+    "imageHeight": 300,
+    "widthPercent": 58.98,
+    "heightPercent": 100,
+    "sha256": "1e58dea9be48dece851349f3ca2e851a67018fbe1f673d5c10d3d8486bb15483",
+    "sourceFile": "pic/ohio_state2.webp"
   },
   "u31": {
     "viewBox": "0 0 375 125",

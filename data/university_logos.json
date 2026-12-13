@@ -413,10 +413,10 @@
     "alt": "User-provided school logo 30",
     "kind": "user_provided_brand_asset",
     "dark_background": false,
-    "sha256": "85e2a3428a7e04e1753d9336e54d5fa8b51084f466e4ddd6b9d31bac61c403f9",
-    "bytes": 8127,
+    "sha256": "1e58dea9be48dece851349f3ca2e851a67018fbe1f673d5c10d3d8486bb15483",
+    "bytes": 11091,
     "status": "provided",
-    "source_file": "pic/ohio.png",
+    "source_file": "pic/ohio_state2.webp",
     "source_type": "user_provided_file"
   },
   {
