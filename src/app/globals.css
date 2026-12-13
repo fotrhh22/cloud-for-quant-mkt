@@ -141,3 +141,15 @@ html{scrollbar-gutter:stable}
 .chat-table-scroll tr:last-child td{border-bottom:0}
 .chat-table-scroll th:last-child,.chat-table-scroll td:last-child{border-right:0}
 @media(max-width:640px){.chat-table-scroll table{font-size:12px}.chat-table-scroll th,.chat-table-scroll td{padding:9px 11px}}
+
+/* Balance mobile profile imagery against its text, including wrapped schools. */
+@media(max-width:640px){
+ .faculty-page .profile-heading{align-items:center}
+ .faculty-page .profile-school{align-items:center;flex-wrap:nowrap}
+ .faculty-page .profile-school .university-logo{margin-top:0;align-self:center}
+ .faculty-page .profile-school-name{min-width:0;flex:1}
+ .agent-connection-body select,.agent-connection-body input{height:36px;padding-top:5px;padding-bottom:5px;line-height:24px}
+ .agent-connection-body label{gap:5px}
+ .agent-connection-body .agent-connection-modes>button{padding:7px 10px}
+ .agent-connection-body .agent-model-picker{margin-top:10px}
+}

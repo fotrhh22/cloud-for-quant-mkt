@@ -76,7 +76,7 @@ function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;u
   },[person.id,person.researchCount,researchAttempt]);
   return <article className="faculty-page" aria-labelledby="profile-title">
     <div className="profile-shell"><div className="profile-toolbar"><button className="breadcrumb profile-back" onClick={onClose}><ChevronLeft size={17}/>Back to results</button><span>FACULTY PROFILE</span></div>
-      <div className="profile-body"><div className="profile-heading"><Portrait person={person} size={124}/><div><h1 id="profile-title">{person.name}</h1><div className="profile-school"><Logo university={u} small/>{u.name} · {u.school}</div><p>{person.rank}</p>
+      <div className="profile-body"><div className="profile-heading"><Portrait person={person} size={124}/><div><h1 id="profile-title">{person.name}</h1><div className="profile-school"><Logo university={u} small/><span className="profile-school-name">{u.name} · {u.school}</span></div><p>{person.rank}</p>
         <div className="profile-links">
           {person.officialProfileUrl&&<a href={person.officialProfileUrl} target="_blank" rel="noreferrer">Official profile <ExternalLink size={13}/></a>}
           {person.websiteUrl?<a href={person.websiteUrl} target="_blank" rel="noreferrer">Personal website <ExternalLink size={13}/></a>:<span>Website <span className="unavailable">Not collected</span></span>}
