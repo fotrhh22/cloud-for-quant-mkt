@@ -44,3 +44,19 @@ Pre-change deployed samples included a 21-second directory 503, a 32.5-second ho
 - `npm run cf:build`: passed Next.js types/static generation and OpenNext Worker build.
 - `npm run cf:check`: passed Wrangler deployment dry-run; existing self-reference/rate-limiter/asset bindings remain sufficient.
 - Local production HTTP: static pages and cached API behavior verified without opening a browser. No visual/mobile browser check was performed, per the user's preference.
+
+## Deployed Worker verification
+
+The GitHub code push `a97fac2` was automatically deployed. Public `curl` requests confirmed the new response shapes and `X-Data-Cache: edge`; no browser was opened.
+
+| Resource | Deployed response | Deployed cached sample |
+| --- | ---: | ---: |
+| Home | 44,779 bytes; 1.38–1.81 s across samples | Static shell; no Neon lookup |
+| Research page 1 | 42,175 bytes; first observed miss 4.04 s | 1.15–1.34 s; data handler 22–27 ms |
+| Journal metadata | 2,977 bytes; miss 2.45 s | 1.22 s; data handler 18 ms |
+| Global faculty directory | 261,289 bytes; miss 3.22 s | 1.49 s; data handler 25 ms |
+| Chicago faculty directory | 109,601 bytes; miss 2.37 s | 1.65 s; data handler 29 ms |
+| Shapiro Bio | 1,024 bytes; miss 1.84 s | 2.01 s; data handler 29 ms |
+| Shapiro research page | 14,010 bytes; miss 1.88 s | 0.92 s; data handler 5 ms |
+
+These are small samples of fresh HTTP clients, including connection/TLS/transport and Worker processing outside the measured data handler. They are not mobile rendering measurements or a controlled latency distribution. In particular, the Bio cached HTTP sample was slower overall despite a much faster data handler, illustrating network/request overhead. Within the same tab, a valid client-cache entry avoids that HTTP request entirely. Cold cache misses still incur Neon/network latency. No claim is made that every first request is subsecond.
