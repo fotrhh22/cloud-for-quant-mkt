@@ -153,3 +153,7 @@ html{scrollbar-gutter:stable}
  .agent-connection-body .agent-connection-modes>button{padding:7px 10px}
  .agent-connection-body .agent-model-picker{margin-top:10px}
 }
+
+/* Independent profile loading; bounded research pagination inside the scroll box. */
+.research-load-more{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid var(--border);font-size:12px}
+.bio-section[aria-busy=true]{min-height:120px}

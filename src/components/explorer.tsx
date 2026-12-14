@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { publicData, peekPublicData, preloadPublicData } from '@/lib/client-data-cache';
+import { useFacultyDirectory } from '@/lib/use-faculty-directory';
 import logoLayouts from '../../data/logo_layouts.json';
-import ResearchBrowser from './research-browser';
-import ChatMarkdown from './chat-markdown';
+import dynamic from 'next/dynamic';
+const ResearchBrowser=dynamic(()=>import('./research-browser'),{loading:()=> <p role="status">Loading research…</p>});
+const ChatMarkdown=dynamic(()=>import('./chat-markdown'),{loading:()=> <p role="status">Loading answer…</p>});
 import { chatConversation } from '@/lib/chat-history';
 import { readSse } from '@/lib/chat-events';
 import { familyModel } from '@/lib/chat-model-families';
 import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
 import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
-import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio } from '@/lib/data';
+import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio, type FacultyProfile, type FacultyResearchPage } from '@/lib/data';
 
 type Nav = { mode: 'university'|'keyword'|'research'|'agent'; universityId: string|null; facultyId: string|null };
 const initialNav:Nav={mode:'university',universityId:null,facultyId:null};
@@ -31,24 +34,29 @@ function Portrait({person,size=86}:{person:Faculty;size?:number}) {
   return <span role="img" aria-label={`Photo unavailable for ${person.name}`} className="portrait portrait-placeholder" style={{width:size,height:size}}>{person.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</span>;
 }
 
-function MultiSelect({label,options,values,onChange,searchable=false}:{label:string;options:{value:string;label:string}[];values:string[];onChange:(v:string[])=>void;searchable?:boolean}) {
+function MultiSelect({label,options,values,onChange,searchable=false,onOpen,onSearch,loading=false,total,error=false,onRetry}:{label:string;options:{value:string;label:string}[];values:string[];onChange:(v:string[])=>void;searchable?:boolean;onOpen?:(open:boolean)=>void;onSearch?:(query:string)=>void;loading?:boolean;total?:number;error?:boolean;onRetry?:()=>void}) {
   const [query,setQuery]=useState('');
-  const matching=searchable?options.filter(o=>normalize(o.label).includes(normalize(query))):options;
+  const matching=searchable&&!onSearch?options.filter(o=>normalize(o.label).includes(normalize(query))):options;
   const visible=searchable?matching.slice(0,100):matching;
-  return <details className="filter-dropdown">
+  return <details className="filter-dropdown" onToggle={e=>onOpen?.(e.currentTarget.open)}>
     <summary>{label}{values.length>0&&<span className="filter-count">{values.length}</span>}<ChevronDown size={15}/></summary>
     <div className="filter-options" role="group" aria-label={label}>
-      {searchable&&<input className="keyword-filter-search" aria-label="Search keywords" placeholder="Search keywords…" value={query} onChange={e=>setQuery(e.target.value)}/>}
-      {visible.map(o=><label key={o.value}><input type="checkbox" checked={values.includes(o.value)} onChange={()=>onChange(values.includes(o.value)?values.filter(v=>v!==o.value):[...values,o.value])}/><span>{o.label}</span></label>)}
+      {searchable&&<input className="keyword-filter-search" aria-label="Search keywords" placeholder="Search keywords…" value={query} onChange={e=>{setQuery(e.target.value);onSearch?.(e.target.value);}}/>}
+      {error&&<button className="text-button" onClick={onRetry}>Couldn’t load keywords. Try again</button>}
+      {loading&&<p role="status" className="keyword-options-note">Loading keywords…</p>}
+      {!loading&&!error&&visible.map(o=><label key={o.value}><input type="checkbox" checked={values.includes(o.value)} onChange={()=>onChange(values.includes(o.value)?values.filter(v=>v!==o.value):[...values,o.value])}/><span>{o.label}</span></label>)}
       {searchable&&matching.length>100&&<p className="keyword-options-note">Showing 100 of {matching.length}. Type to narrow.</p>}
-      {searchable&&!matching.length&&<p className="keyword-options-note">No matching keywords.</p>}
+      {searchable&&!loading&&!error&&!matching.length&&<p className="keyword-options-note">No matching keywords.</p>}
+      {onSearch&&total!==undefined&&total>100&&<p className="keyword-options-note">Showing 100 of {total}. Search to find more.</p>}
       {values.length>0&&<button className="text-button option-clear" onClick={()=>onChange([])}>Clear selection</button>}
     </div>
   </details>;
 }
 
+function preloadFaculty(id:string){preloadPublicData(`/api/faculty/${id}/profile`);preloadPublicData(`/api/faculty/${id}/research?offset=0`);}
+
 function FacultyCard({person,university:u,global,onOpen}:{person:Faculty;university:University;global:boolean;onOpen:()=>void}) {
-  return <button className="faculty-card" onClick={onOpen} aria-label={`View ${person.name}, ${u.shortName}`}>
+  return <button className="faculty-card" onPointerEnter={()=>preloadFaculty(person.id)} onFocus={()=>preloadFaculty(person.id)} onClick={onOpen} aria-label={`View ${person.name}, ${u.shortName}`}>
     <Portrait person={person}/>
     <div className="faculty-card-copy"><h3>{person.name}</h3>
       {global&&<div className="card-university"><Logo university={u} small/>{u.shortName}</div>}
@@ -64,16 +72,27 @@ function PaperKeywords({keywords,onKeyword}:{keywords:Faculty['papers'][number][
 }
 
 function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;university:University;onClose:()=>void;onKeyword:(id:string)=>void}) {
-  const [papers,setPapers]=useState<Faculty['papers']>(person.papers);
-  const [bio,setBio]=useState<FacultyBio|null>(null);
-  const [researchLoading,setResearchLoading]=useState(person.researchCount>0);
+  const profileUrl=`/api/faculty/${person.id}/profile`,researchUrl=`/api/faculty/${person.id}/research?offset=0`;
+  const cachedProfile=peekPublicData<FacultyProfile>(profileUrl),cachedResearch=peekPublicData<FacultyResearchPage>(researchUrl);
+  const [papers,setPapers]=useState<Faculty['papers']>(cachedResearch?.papers??[]);
+  const [bio,setBio]=useState<FacultyBio|null>(cachedProfile?.bio??null);
+  const [bioLoading,setBioLoading]=useState(!cachedProfile),[bioError,setBioError]=useState(false);
+  const [researchLoading,setResearchLoading]=useState(!cachedResearch);
   const [researchError,setResearchError]=useState(false);const [researchAttempt,setResearchAttempt]=useState(0);
+  const [nextOffset,setNextOffset]=useState<number|null>(cachedResearch?.nextOffset??null),[total,setTotal]=useState(cachedResearch?.total??person.researchCount);
+  const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false);
+  const generation=useRef(person.id);
   useEffect(()=>{
-    setPapers(person.papers);
-    const controller=new AbortController();setResearchLoading(true);setResearchError(false);
-    fetch(`/api/faculty/${person.id}/profile`,{signal:controller.signal}).then(async response=>{if(!response.ok)throw new Error('Research unavailable');return response.json();}).then(data=>{setPapers(data.papers);setBio(data.bio);setResearchLoading(false);}).catch(()=>{if(!controller.signal.aborted){setResearchError(true);setResearchLoading(false);}});
-    return()=>controller.abort();
-  },[person.id,person.researchCount,researchAttempt]);
+    let active=true;generation.current=person.id;setBioError(false);setResearchError(false);setBioLoading(!peekPublicData(profileUrl));setResearchLoading(!peekPublicData(researchUrl));
+    publicData<FacultyProfile>(profileUrl).then(data=>{if(active){setBio(data.bio);setBioLoading(false);}}).catch(()=>{if(active){setBioError(true);setBioLoading(false);}});
+    publicData<FacultyResearchPage>(researchUrl).then(data=>{if(active){setPapers(data.papers);setTotal(data.total);setNextOffset(data.nextOffset);setResearchLoading(false);}}).catch(()=>{if(active){setResearchError(true);setResearchLoading(false);}});
+    return()=>{active=false;generation.current='';};
+  },[profileUrl,researchUrl,person.id,researchAttempt]);
+  async function loadMore(){
+    if(nextOffset===null||loadingMore)return;const id=person.id;setLoadingMore(true);setMoreError(false);
+    try{const data=await publicData<FacultyResearchPage>(`/api/faculty/${id}/research?offset=${nextOffset}`);if(generation.current!==id)return;setPapers(current=>[...current,...data.papers.filter(p=>!current.some(c=>c.id===p.id))]);setNextOffset(data.nextOffset);setTotal(data.total);}
+    catch{if(generation.current===id)setMoreError(true);}finally{if(generation.current===id)setLoadingMore(false);}
+  }
   return <article className="faculty-page" aria-labelledby="profile-title">
     <div className="profile-shell"><div className="profile-toolbar"><button className="breadcrumb profile-back" onClick={onClose}><ChevronLeft size={17}/>Back to results</button><span>FACULTY PROFILE</span></div>
       <div className="profile-body"><div className="profile-heading"><Portrait person={person} size={124}/><div><h1 id="profile-title">{person.name}</h1><div className="profile-school"><Logo university={u} small/><span className="profile-school-name">{u.name} · {u.school}</span></div><p>{person.rank}</p>
@@ -82,22 +101,24 @@ function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;u
           {person.websiteUrl?<a href={person.websiteUrl} target="_blank" rel="noreferrer">Personal website <ExternalLink size={13}/></a>:<span>Website <span className="unavailable">Not collected</span></span>}
           {person.cvUrl?<a href={person.cvUrl} target="_blank" rel="noreferrer">CV <ExternalLink size={13}/></a>:<span>CV <span className="unavailable">Not collected</span></span>}
         </div></div></div>
-        {bio&&<section className="bio-section" aria-labelledby="bio-heading"><div className="bio-header"><div><h2 id="bio-heading">About</h2><span className="bio-attribution">AI-generated</span></div></div><p className="bio-text" lang="en">{bio.textEn}</p></section>}
-        <section className="publication-section" aria-labelledby="research-heading"><div className="research-header"><h3 id="research-heading">Research</h3><p className="muted research-count">Published research · {researchLoading||researchError?person.researchCount:papers.length}</p></div>
-          {researchLoading?<p className="muted" role="status">Loading published research…</p>:researchError?<p className="muted">Couldn’t load research. <button className="text-button" onClick={()=>setResearchAttempt(n=>n+1)}>Try again</button></p>:papers.length?<><div className={`publication-scroll ${papers.length>5?'many-publications':''}`} role="region" aria-label="Published research list" tabIndex={0}><ol className="publication-list">{papers.map(paper=><li key={paper.id} className="publication-entry"><div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">{paper.venue}{paper.year?` · ${paper.year}`:''}</p></div><PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>{paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}</li>)}</ol></div></>:<p className="muted">{['needs_author_review','shared_author_id_needs_review'].includes(person.researchStatus)?'Research author verification is pending.':person.researchStatus==='api_error'||person.researchStatus==='incomplete_paging'?'Research collection is incomplete.':person.researchStatus==='author_not_found'?'No researcher ID has been confirmed.':person.researchStatus==='not_collected'?'Published research is not available yet.':'No published research was found in the selected venues.'}</p>}
+        {bioLoading?<section className="bio-section" aria-busy="true"><h2>About</h2><p className="muted" role="status">Loading biography…</p></section>:bioError?<section className="bio-section"><h2>About</h2><p className="muted">Couldn’t load biography. <button className="text-button" onClick={()=>setResearchAttempt(n=>n+1)}>Try again</button></p></section>:bio&&<section className="bio-section" aria-labelledby="bio-heading"><div className="bio-header"><div><h2 id="bio-heading">About</h2><span className="bio-attribution">AI-generated</span></div></div><p className="bio-text" lang="en">{bio.textEn}</p></section>}
+        <section className="publication-section" aria-labelledby="research-heading"><div className="research-header"><h3 id="research-heading">Research</h3><p className="muted research-count">Published research · {total}</p></div>
+          {researchLoading?<p className="muted" role="status">Loading published research…</p>:researchError?<p className="muted">Couldn’t load research. <button className="text-button" onClick={()=>setResearchAttempt(n=>n+1)}>Try again</button></p>:papers.length?<><div className={`publication-scroll ${total>5?'many-publications':''}`} role="region" aria-label="Published research list" tabIndex={0}><ol className="publication-list">{papers.map(paper=><li key={paper.id} className="publication-entry"><div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">{paper.venue}{paper.year?` · ${paper.year}`:''}</p></div><PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>{paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}</li>)}</ol>{nextOffset!==null&&<div className="research-load-more"><button className="text-button" disabled={loadingMore} onClick={loadMore}>{loadingMore?'Loading…':moreError?'Try loading more research again':'Load more research'}</button><span className="muted">{papers.length} of {total}</span></div>}</div></>:<p className="muted">{['needs_author_review','shared_author_id_needs_review'].includes(person.researchStatus)?'Research author verification is pending.':person.researchStatus==='api_error'||person.researchStatus==='incomplete_paging'?'Research collection is incomplete.':person.researchStatus==='author_not_found'?'No researcher ID has been confirmed.':person.researchStatus==='not_collected'?'Published research is not available yet.':'No published research was found in the selected venues.'}</p>}
         </section>
       </div>
     </div>
   </article>;
 }
 
-export default function Explorer({universities,faculty,initialFacultyId=null,initialMode='university'}:DirectoryData&{initialFacultyId?:string|null;initialMode?:Nav['mode']}) {
-  const {universityFor,filterFaculty}=useMemo(()=>createDirectoryTools(universities,faculty),[universities,faculty]);
+export default function Explorer({universities,faculty:initialFaculty,initialFacultyId=null,initialMode='university'}:DirectoryData&{initialFacultyId?:string|null;initialMode?:Nav['mode']}) {
   const [nav,setNav]=useState<Nav>({...initialNav,mode:initialMode,facultyId:initialFacultyId});
   const [historyCursor,setHistoryCursor]=useState(0);const historyLimit=useRef(0);
   const [universityQuery,setUniversityQuery]=useState('');
   const [universityFilters,setUniversityFilters]=useState<Filters>(emptyFilters);
   const [globalFilters,setGlobalFilters]=useState<Filters>(emptyFilters);
+  const {faculty,scopeFaculty,scopeLoading,scopeError,cardError,loadCards,retry:retryDirectory}=useFacultyDirectory(initialFaculty,nav,globalFilters);
+  const {universityFor}=useMemo(()=>createDirectoryTools(universities,faculty),[universities,faculty]);
+  const {filterFaculty}=useMemo(()=>createDirectoryTools(universities,scopeFaculty),[universities,scopeFaculty]);
   const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
   const [connection,setConnection]=useState<AgentConnection>(defaultAgentConnection);
   const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState('gemini-3.8-flash');
@@ -110,8 +131,8 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
       const p=new URLSearchParams(location.search);const pathId=location.pathname.match(/^\/faculty\/([^/]+)\/?$/)?.[1];
       const person=faculty.find(f=>f.id===(pathId??p.get('faculty')));
       const mode=location.pathname==='/agent'||p.get('mode')==='agent'?'agent':location.pathname==='/research'||p.get('mode')==='research'?'research':p.get('mode')==='keyword'?'keyword':'university';
-      setGlobalFilters(emptyFilters);setUniversityFilters(emptyFilters);setUniversityQuery('');setMobileFilters(false);
-      setNav({mode,universityId:universities.some(u=>u.id===p.get('university'))?p.get('university'):person?.universityId??null,facultyId:person?.id??null});
+      setGlobalFilters(emptyFilters);setUniversityFilters(emptyFilters);setUniversityQuery('');setMobileFilters(false);setKeywordOpen(false);setKeywordQuery('');setKeywordSearch('');
+      setNav({mode,universityId:universities.some(u=>u.id===p.get('university'))?p.get('university'):person?.universityId??null,facultyId:pathId??p.get('faculty')??null});
       const index=history.state?.qmIndex??0;setHistoryCursor(index);historyLimit.current=Math.max(historyLimit.current,index);
     }
     if(history.state?.qmIndex===undefined)history.replaceState({...history.state,qmIndex:0},'');
@@ -132,6 +153,7 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
     return `${next.facultyId?`/faculty/${next.facultyId}`:next.mode==='research'?'/research':next.mode==='agent'?'/agent':'/'}${params.size?`?${params}`:''}`;
   }
   function navigate(next:Nav,filtersOverride?:Filters){
+    setKeywordOpen(false);setKeywordQuery('');setKeywordSearch('');
     setGlobalFilters(next.mode==='keyword'&&filtersOverride?filtersOverride:emptyFilters);
     setUniversityFilters(next.mode==='university'&&filtersOverride?filtersOverride:emptyFilters);setUniversityQuery('');
     document.querySelectorAll<HTMLDetailsElement>('.filter-dropdown[open]').forEach(el=>{el.open=false;});
@@ -146,14 +168,20 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
   function backToResults(){if((history.state?.qmIndex??0)>0)history.back();else navigate({...nav,facultyId:null});}
   const selectedUniversity=universities.find(u=>u.id===nav.universityId);
   const selectedFaculty=faculty.find(f=>f.id===nav.facultyId);
-  const keywordOptions=useMemo(()=>Array.from(new Map(faculty.flatMap(f=>f.keywords.map(k=>[k.id,{value:k.id,label:k.name}] as const))).values()).sort((a,b)=>a.label.localeCompare(b.label)),[faculty]);
-  const keywordNames=new Map(keywordOptions.map(k=>[k.value,k.label]));
+  const keywordOptions=useMemo(()=>Array.from(new Map(scopeFaculty.flatMap(f=>f.keywords.map(k=>[k.id,{value:k.id,label:k.name}] as const))).values()).sort((a,b)=>a.label.localeCompare(b.label)),[scopeFaculty]);
+  const [keywordOpen,setKeywordOpen]=useState(false),[keywordQuery,setKeywordQuery]=useState(''),[keywordSearch,setKeywordSearch]=useState('');
+  const [globalKeywordError,setGlobalKeywordError]=useState(false),[globalKeywordRetry,setGlobalKeywordRetry]=useState(0);
+  const [globalOptions,setGlobalOptions]=useState<{value:string;label:string}[]>([]),[keywordTotal,setKeywordTotal]=useState(0),[keywordsLoading,setKeywordsLoading]=useState(false);
+  useEffect(()=>{const timer=setTimeout(()=>setKeywordSearch(keywordQuery.trim()),200);return()=>clearTimeout(timer);},[keywordQuery]);
+  useEffect(()=>{if(!keywordOpen||nav.mode!=='keyword')return;let active=true;setKeywordsLoading(true);setGlobalKeywordError(false);publicData<{options:{value:string;label:string}[];total:number}>('/api/directory/keywords'+(keywordSearch?'?q='+encodeURIComponent(keywordSearch):'')).then(data=>{if(active){setGlobalOptions(data.options);setKeywordTotal(data.total);setKeywordsLoading(false);}}).catch(()=>{if(active){setGlobalOptions([]);setGlobalKeywordError(true);setKeywordsLoading(false);}});return()=>{active=false;};},[keywordOpen,keywordSearch,nav.mode,globalKeywordRetry]);
+  const keywordNames=new Map([...keywordOptions,...globalOptions].map(k=>[k.value,k.label]));
   const currentFilters=nav.mode==='keyword'?globalFilters:universityFilters;
   const setFilters=nav.mode==='keyword'?setGlobalFilters:setUniversityFilters;
   const isUniversityHome=nav.mode==='university'&&!selectedUniversity;
-  const results=filterFaculty(currentFilters,nav.mode==='university'?nav.universityId??undefined:undefined);
+  const results=nav.mode==='keyword'?scopeFaculty:filterFaculty(currentFilters,nav.mode==='university'?nav.universityId??undefined:undefined);
   const visibleUniversities=universities.filter(u=>normalize(`${u.name} ${u.school} ${u.shortName}`).includes(normalize(universityQuery)));
   const filterCount=currentFilters.keywords.length+currentFilters.ranks.length+currentFilters.universityIds.length;
+  useEffect(()=>{const ids=messages.flatMap(m=>m.facultyIds??[]);if(ids.length)void loadCards(ids).catch(()=>{});},[messages,loadCards]);
   function openFaculty(id:string){navigate({...nav,facultyId:id});}
   function selectKeyword(keyword:string){navigate({...nav,mode:'keyword',facultyId:null},{...emptyFilters,keywords:[keyword]});}
   async function submitQuestion(question:string){
@@ -198,26 +226,26 @@ export default function Explorer({universities,faculty,initialFacultyId=null,ini
       </section>;
 
   return <>
-    <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>navigate(initialNav,emptyFilters)} aria-label="Quant Marketing Cloud home"><span className="brand-name">Quant Marketing</span><span className="brand-cloud">Cloud</span></button><div className="history-controls" aria-label="Page navigation"><button className="icon-button" aria-label="Go back" title="Go back" disabled={historyCursor===0} onClick={()=>history.back()}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Go forward" title="Go forward" disabled={historyCursor>=historyLimit.current} onClick={()=>history.forward()}><ChevronRight size={18}/></button></div><nav className="mode-switch" aria-label="Main navigation"><button className={(nav.mode==='university'||nav.mode==='keyword')||selectedFaculty?'active':''} aria-pressed={(nav.mode==='university'||nav.mode==='keyword')||!!selectedFaculty} onClick={()=>navigate(initialNav)}>Faculty</button><button className={nav.mode==='research'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='research'&&!selectedFaculty} onClick={()=>navigate({mode:'research',universityId:null,facultyId:null})}>Research</button><button className={nav.mode==='agent'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='agent'&&!selectedFaculty} onClick={()=>navigate({mode:'agent',universityId:null,facultyId:null})}>Research Copilot</button></nav></div></header>
+    <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>navigate(initialNav,emptyFilters)} aria-label="Quant Marketing Cloud home"><span className="brand-name">Quant Marketing</span><span className="brand-cloud">Cloud</span></button><div className="history-controls" aria-label="Page navigation"><button className="icon-button" aria-label="Go back" title="Go back" disabled={historyCursor===0} onClick={()=>history.back()}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Go forward" title="Go forward" disabled={historyCursor>=historyLimit.current} onClick={()=>history.forward()}><ChevronRight size={18}/></button></div><nav className="mode-switch" aria-label="Main navigation"><button className={(nav.mode==='university'||nav.mode==='keyword')||selectedFaculty?'active':''} aria-pressed={(nav.mode==='university'||nav.mode==='keyword')||!!selectedFaculty} onClick={()=>navigate(initialNav)}>Faculty</button><button className={nav.mode==='research'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='research'&&!selectedFaculty} onPointerEnter={()=>preloadPublicData('/api/research/options')} onFocus={()=>preloadPublicData('/api/research/options')} onClick={()=>navigate({mode:'research',universityId:null,facultyId:null})}>Research</button><button className={nav.mode==='agent'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='agent'&&!selectedFaculty} onClick={()=>navigate({mode:'agent',universityId:null,facultyId:null})}>Research Copilot</button></nav></div></header>
     <div className="app-layout">
       <main id="main-content" className="main-content">
-        {(nav.mode==='university'||nav.mode==='keyword')&&!selectedFaculty&&<nav className="faculty-browse-tabs" aria-label="Faculty browsing"><button aria-pressed={nav.mode==='university'} onClick={()=>navigate({...initialNav,mode:'university'})} aria-label="By University"><span className="desktop-browse-label">By </span>University</button><button aria-pressed={nav.mode==='keyword'} onClick={()=>navigate({...initialNav,mode:'keyword'})} aria-label="By Name / Keyword"><span className="desktop-browse-label">By </span>Name / Keyword</button></nav>}
-        {selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='agent'?agentView:nav.mode==='research'?<ResearchBrowser key={historyCursor} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
+        {(nav.mode==='university'||nav.mode==='keyword')&&!nav.facultyId&&<nav className="faculty-browse-tabs" aria-label="Faculty browsing"><button aria-pressed={nav.mode==='university'} onClick={()=>navigate({...initialNav,mode:'university'})} aria-label="By University"><span className="desktop-browse-label">By </span>University</button><button aria-pressed={nav.mode==='keyword'} onClick={()=>navigate({...initialNav,mode:'keyword'})} aria-label="By Name / Keyword"><span className="desktop-browse-label">By </span>Name / Keyword</button></nav>}
+        {nav.facultyId&&!selectedFaculty?<div className="empty-state"><h2>{cardError?'Couldn’t load faculty':'Loading faculty profile…'}</h2>{cardError&&<button className="secondary-button" onClick={retryDirectory}>Try again</button>}</div>:selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='agent'?agentView:nav.mode==='research'?<ResearchBrowser key={historyCursor} onFacultyNeeded={loadCards} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
           <div className="page-heading"><span className="eyebrow">THE RESEARCH DIRECTORY</span><h1>Explore Universities</h1><p>Discover quantitative marketing faculty, one university at a time.</p></div>
           <div className="university-search-row"><div className="search-field"><Search size={19}/><input aria-label="Search university" placeholder="Search university or business school" value={universityQuery} onChange={e=>setUniversityQuery(e.target.value)}/>{universityQuery&&<button className="icon-button" aria-label="Clear university search" onClick={()=>setUniversityQuery('')}><X size={16}/></button>}</div><span className="scope-label">{visibleUniversities.length} universities</span></div>
-          {visibleUniversities.length?<div className="university-grid">{visibleUniversities.map(u=><button className="university-card" key={u.id} aria-label={`Explore ${u.name}`} onClick={()=>{setUniversityFilters(emptyFilters);navigate({...nav,universityId:u.id},emptyFilters);}}><Logo university={u}/><div><h2>{u.name}</h2><p>{u.shortName}</p></div><ChevronLeft className="university-enter" size={17}/></button>)}</div>:<Empty title="No universities found" text="Try a university name or business school, such as Booth or Stanford." onReset={()=>setUniversityQuery('')}/>}
+          {visibleUniversities.length?<div className="university-grid">{visibleUniversities.map(u=><button className="university-card" key={u.id} onPointerEnter={()=>preloadPublicData(`/api/directory?university=${u.id}`)} onFocus={()=>preloadPublicData(`/api/directory?university=${u.id}`)} aria-label={`Explore ${u.name}`} onClick={()=>{setUniversityFilters(emptyFilters);navigate({...nav,universityId:u.id},emptyFilters);}}><Logo university={u}/><div><h2>{u.name}</h2><p>{u.shortName}</p></div><ChevronLeft className="university-enter" size={17}/></button>)}</div>:<Empty title="No universities found" text="Try a university name or business school, such as Booth or Stanford." onReset={()=>setUniversityQuery('')}/>}
         </>:<>
           {nav.mode==='university'&&selectedUniversity?<><button className="breadcrumb" onClick={()=>navigate({...nav,universityId:null})}><ChevronLeft size={16}/>Universities<span>/</span><strong>{selectedUniversity.shortName}</strong></button><div className="university-heading"><Logo university={selectedUniversity}/><div><span className="eyebrow">UNIVERSITY DIRECTORY</span><h1>{selectedUniversity.name}</h1><p>{selectedUniversity.school}{!selectedUniversity.school.toLowerCase().includes('school')?' School of Business':''}</p></div></div></>:<div className="page-heading"><span className="eyebrow">ACROSS ALL UNIVERSITIES</span><h1>Search Faculty</h1><p>Find faculty by name, university, or rank.</p></div>}
           <div className="search-toolbar"><div className="search-field"><Search size={20}/><input aria-label="Search faculty" placeholder={nav.mode==='keyword'?'Search by faculty name, university, or keyword':'Search faculty within this university'} value={currentFilters.query} onChange={e=>setFilters({...currentFilters,query:e.target.value})}/>{currentFilters.query&&<button className="icon-button" aria-label="Clear faculty search" onClick={()=>setFilters({...currentFilters,query:''})}><X size={16}/></button>}</div><button className="mobile-filter-button" onClick={()=>setMobileFilters(!mobileFilters)} aria-expanded={mobileFilters}><SlidersHorizontal size={17}/>Filters {filterCount||''}</button></div>
           <div className={`filters-row ${mobileFilters?'mobile-open':''}`}>
-            <MultiSelect label="Keywords" searchable options={keywordOptions} values={currentFilters.keywords} onChange={v=>setFilters({...currentFilters,keywords:v})}/>
+            <MultiSelect key={`keywords:${nav.mode}:${nav.universityId??''}`} label="Keywords" searchable onOpen={setKeywordOpen} error={nav.mode==='keyword'&&globalKeywordError} onRetry={()=>setGlobalKeywordRetry(n=>n+1)} onSearch={nav.mode==='keyword'?setKeywordQuery:undefined} loading={nav.mode==='keyword'&&keywordsLoading} total={nav.mode==='keyword'?keywordTotal:undefined} options={nav.mode==='keyword'?globalOptions:keywordOptions} values={currentFilters.keywords} onChange={v=>setFilters({...currentFilters,keywords:v})}/>
 
             {nav.mode==='keyword'&&<MultiSelect label="University" options={universities.map(u=>({value:u.id,label:u.shortName}))} values={currentFilters.universityIds} onChange={v=>setFilters({...currentFilters,universityIds:v})}/>}
             <MultiSelect label="Rank" options={rankOptions.map(v=>({value:v,label:v}))} values={currentFilters.ranks} onChange={v=>setFilters({...currentFilters,ranks:v})}/>
           </div>
-          {filterCount>0&&<div className="active-filters">{(['keywords','universityIds','ranks'] as const).flatMap(kind=>currentFilters[kind].map(value=><button key={`${kind}-${value}`} onClick={()=>setFilters({...currentFilters,[kind]:currentFilters[kind].filter(v=>v!==value)})} aria-label={`Remove ${value} filter`}>{kind==='universityIds'?universities.find(u=>u.id===value)?.shortName:kind==='keywords'?keywordNames.get(value)??value:value}<X size={13}/></button>))}<span>OR within a filter · AND across filters</span></div>}
-          <div className="results-bar"><p aria-live="polite"><strong>{results.length}</strong> {results.length===1?'faculty member':'faculty members'}<span className="results-divider"/>Collected profiles</p>{(filterCount>0||currentFilters.query)&&<button className="text-button" onClick={()=>setFilters(emptyFilters)}><RotateCcw size={13}/>Clear filters</button>}</div>
-          {results.length?<div className="faculty-grid">{results.map(f=><FacultyCard key={f.id} person={f} university={universityFor(f)} global={nav.mode==='keyword'} onOpen={()=>openFaculty(f.id)}/>)}</div>:<Empty title="No matching faculty" text="Try another keyword or remove a filter. Keywords in one filter match any selection; different filters must all match." onReset={()=>setFilters(emptyFilters)}/>}
+          {filterCount>0&&<div className="active-filters">{(['keywords','universityIds','ranks'] as const).flatMap(kind=>currentFilters[kind].map(value=><button key={`${kind}-${value}`} onClick={()=>setFilters({...currentFilters,[kind]:currentFilters[kind].filter(v=>v!==value)})} aria-label={`Remove ${value} filter`}>{kind==='universityIds'?universities.find(u=>u.id===value)?.shortName:kind==='keywords'?keywordNames.get(value)??value.split('/').pop()?.replaceAll('-',' '):value}<X size={13}/></button>))}<span>OR within a filter · AND across filters</span></div>}
+          <div className="results-bar"><p aria-live="polite"><strong>{scopeLoading?'…':results.length}</strong> {results.length===1?'faculty member':'faculty members'}<span className="results-divider"/>Collected profiles</p>{(filterCount>0||currentFilters.query)&&<button className="text-button" onClick={()=>setFilters(emptyFilters)}><RotateCcw size={13}/>Clear filters</button>}</div>
+          {scopeLoading?<p className="library-loading" role="status">Loading faculty…</p>:scopeError?<div className="empty-state"><h2>Couldn’t load faculty</h2><button className="secondary-button" onClick={retryDirectory}>Try again</button></div>:results.length?<div className="faculty-grid">{results.map(f=><FacultyCard key={f.id} person={f} university={universityFor(f)} global={nav.mode==='keyword'} onOpen={()=>openFaculty(f.id)}/>)}</div>:<Empty title="No matching faculty" text="Try another keyword or remove a filter. Keywords in one filter match any selection; different filters must all match." onReset={()=>setFilters(emptyFilters)}/>}
         </>}
         {nav.mode!=='agent'&&<footer className="page-footer"><span><span className="sample-dot"/>{nav.mode==='research'&&!selectedFaculty?'Collected journal library':'Collected faculty directory'}</span><span>{nav.mode==='research'?'Journal publications · Linked faculty':'Official profiles · Research & publications'}</span></footer>}
       </main>

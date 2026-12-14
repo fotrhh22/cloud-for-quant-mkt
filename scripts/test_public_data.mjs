@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {pathToFileURL} from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+import env from '@next/env';
+const entries=['lib/catalog','lib/research','lib/directory-wire','lib/client-data-cache','lib/public-cache','lib/universities','lib/research-query','lib/data','app/api/directory/route','app/api/research/route','app/api/research/keywords/route','app/api/faculty/[id]/profile/route','app/api/faculty/[id]/research/route'];
+await build({entryPoints:entries.map(p=>'src/'+p+'.ts'),bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'node_modules/.cache/quant-mkt-public-tests',outExtension:{'.js':'.mjs'},plugins:[{name:'server-only-test',setup(b){b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'empty'}));b.onLoad({filter:/.*/,namespace:'empty'},()=>({contents:''}));}}]});
+const load=name=>import(pathToFileURL(path.resolve('node_modules/.cache/quant-mkt-public-tests/'+name+'.mjs')));
+const {encodeDirectory,decodeDirectory}=await load('lib/directory-wire');
+const {publicData,peekPublicData}=await load('lib/client-data-cache');
+const {cachedPublicJson,PublicDataError}=await load('lib/public-cache');
+const {researchQuery}=await load('lib/research-query');
+const originalFetch=globalThis.fetch;let calls=0;
+globalThis.fetch=async()=>{calls++;await new Promise(r=>setTimeout(r,5));return Response.json({value:7});};
+const [a,b]=await Promise.all([publicData('/api/directory?test=dedupe'),publicData('/api/directory?test=dedupe')]);
+assert.deepEqual(a,b);assert.equal(calls,1);assert.equal(peekPublicData('/api/directory?test=dedupe').value,7);
+await publicData('/api/directory?test=dedupe');assert.equal(calls,1);
+await assert.rejects(()=>publicData('/api/chat'));
+globalThis.fetch=async()=>{calls++;return new Response('',{status:503});};
+await assert.rejects(()=>publicData('/api/research?test=failed'));await assert.rejects(()=>publicData('/api/research?test=failed'));assert.equal(calls,3);
+globalThis.fetch=originalFetch;
+let loads=0;const request=new Request('https://test.example/api/directory');
+const serverLoad=async()=>{loads++;await new Promise(r=>setTimeout(r,5));return{value:3};};
+const responses=await Promise.all([cachedPublicJson(request,'dedupe',serverLoad),cachedPublicJson(request,'dedupe',serverLoad)]);
+assert.equal(loads,1);assert(responses.every(r=>r.status===200));assert.equal((await cachedPublicJson(request,'dedupe',serverLoad)).headers.get('X-Data-Cache'),'memory');
+let failures=0;for(let i=0;i<2;i++){const r=await cachedPublicJson(request,'failed',async()=>{failures++;throw new PublicDataError(404,'Not found');});assert.equal(r.status,404);assert.equal(r.headers.get('Cache-Control'),'no-store');}assert.equal(failures,2);
+const realNow=Date.now;Date.now=()=>realNow()+700000;assert.equal((await cachedPublicJson(request,'dedupe',serverLoad)).headers.get('X-Data-Cache'),'miss');assert.equal(peekPublicData('/api/directory?test=dedupe'),undefined);Date.now=realNow;
+assert.throws(()=>researchQuery(new Request('https://test.example/api/research?month=13')));
+assert.throws(()=>researchQuery(new Request('https://test.example/api/research?page=0')));
+assert.deepEqual(researchQuery(new Request('https://test.example/api/research?year=2022&month=3')).year,2022);
+console.log('Public GET cache: request coalescing, tab reuse, TTL expiry, failure retries, no chat caching, query validation passed.');
+if(process.argv.includes('--live-db')){
+ env.loadEnvConfig(process.cwd());
+ const {getFacultyCards,getFacultyProfile,getFacultyResearchPage,getFacultyKeywordOptions}=await load('lib/catalog');
+ const {getResearchMetadata,getResearchResults,getResearchKeywords}=await load('lib/research');
+ const {universities}=await load('lib/universities');
+ const {neon}=await import('@neondatabase/serverless');const sql=neon(process.env.DATABASE_URL);
+ const base={year:null,month:null,journal:'',query:'',keywords:[],page:1};
+ async function measure(name,fn){const t=performance.now();const v=await fn();console.log(JSON.stringify({name,ms:Math.round(performance.now()-t),bytes:Buffer.byteLength(JSON.stringify(v))}));return v;}
+ const compact=await measure('global_directory_cards',()=>getFacultyCards());assert.equal(compact.length,331);assert(compact.every(f=>f.keywords.length===0));
+ const faculty=await measure('global_directory_raw',()=>getFacultyCards({keywords:true}));assert.equal(faculty.length,331);
+ const wire=await measure('global_directory_wire',async()=>encodeDirectory(faculty));assert.deepEqual(decodeDirectory(wire),faculty);
+ const scoped=await measure('university_u1_wire',async()=>encodeDirectory(await getFacultyCards({university:'u1',keywords:true})));assert(scoped.faculty.length>0);assert(scoped.faculty.every(f=>f.universityId==='u1'));
+ const {createDirectoryTools,emptyFilters}=await load('lib/data');
+ const localFilter=createDirectoryTools(universities,faculty).filterFaculty;
+ for(const query of ['digital advertising','Gunter','Anna Tuchman','Booth','pricing','Assistant Professor']){const filters={...emptyFilters,query};const matches=await getFacultyCards({filters});assert.deepEqual(matches.map(f=>f.id),localFilter(filters).map(f=>f.id),query);}
+ const withKeyword={...emptyFilters,keywords:[faculty.find(f=>f.keywords.length).keywords[0].id],universityIds:['u1','u2']};assert.deepEqual((await getFacultyCards({filters:withKeyword})).map(f=>f.id),localFilter(withKeyword).map(f=>f.id));
+ const names=await measure('faculty_keyword_options',()=>getFacultyKeywordOptions('advertis'));assert(names.options.every(k=>k.label.toLowerCase().includes('advertis')));
+ const meta=await measure('research_metadata',getResearchMetadata);assert.equal(meta.journals.length,6);
+ const first=await measure('research_page_1',()=>getResearchResults(base)),second=await getResearchResults({...base,page:2});assert.equal(first.items.length,20);assert(!('keywords' in first));assert(second.items.every(p=>!first.items.some(f=>f.id===p.id)));
+ const facet=await measure('research_keywords_top_100',()=>getResearchKeywords(base));assert.equal(facet.items.length,100);assert(facet.total>100);
+ const queried=await getResearchKeywords(base,'advertis');assert(queried.items.every(k=>k.name.toLowerCase().includes('advertis')));
+ const keyword=facet.items[0];const tagged=await getResearchResults({...base,keywords:[keyword.id]});assert.equal(tagged.total,keyword.count);assert(tagged.items.every(a=>a.keywords.some(k=>k.id===keyword.id)));
+ const sample=first.items.find(a=>a.month!==null);const narrowed=await getResearchResults({...base,year:sample.year,month:sample.month,journal:sample.journalId});assert(narrowed.items.every(a=>a.year===sample.year&&a.month===sample.month&&a.journalId===sample.journalId));
+ const dbUniversities=await sql`SELECT payload FROM quant_mkt.directory_universities ORDER BY scope_order`;for(const row of dbUniversities){const u=universities.find(u=>u.id===row.payload.id);assert.equal(u.name,row.payload.name);assert.equal(u.school,row.payload.business_school);}
+ const dbFaculty=await sql`SELECT faculty_id::text AS id,payload->'keywords' AS keywords FROM quant_mkt.directory_faculty_records`;for(const row of dbFaculty)assert.deepEqual(faculty.find(f=>f.id===row.id).keywords,row.keywords??[]);
+ const person=faculty.find(f=>f.name==='Bradley Shapiro');assert(person);
+ const profile=await measure('shapiro_bio',()=>getFacultyProfile(person.id));assert(profile.bio.textEn);assert(!('papers' in profile));
+ const prolific=[...faculty].sort((a,b)=>b.researchCount-a.researchCount)[0];let next=0,ids=[];
+ do{const page=await getFacultyResearchPage(prolific.id,next);assert(page.papers.length<=20);ids.push(...page.papers.map(p=>p.id));next=page.nextOffset;}while(next!==null);
+ assert.equal(ids.length,prolific.researchCount);assert.equal(new Set(ids).size,ids.length);
+ await measure('shapiro_research_page',()=>getFacultyResearchPage(person.id));
+ assert.equal(await getFacultyProfile('00000000-0000-4000-8000-000000000000'),null);
+ const missing=await getFacultyCards({ids:['00000000-0000-4000-8000-000000000000']});assert.equal(missing.length,0);
+ const badId=await (await load('app/api/directory/route')).GET(new Request('https://test.example/api/directory?ids=invalid'));assert.equal(badId.status,400);
+ console.log('Live Neon: exact keyword/count roundtrip, scoped rosters, static school parity, journal/period/keyword filters, nonoverlapping pages, all prolific-author papers preserved, missing IDs passed.');
+}

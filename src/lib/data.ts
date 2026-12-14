@@ -13,7 +13,8 @@ export type Faculty={
  missingFields:string[];issues:string[];checkedOn:string;affiliationSource:{url:string|null;quote:string;checked_on:string};
 };
 export type FacultyBio={textEn:string;textKo:string;sources:{uri:string;title?:string}[];searchAttributionHtml:string|null};
-export type FacultyProfile={papers:Faculty['papers'];bio:FacultyBio|null};
+export type FacultyProfile={total:number;bio:FacultyBio|null};
+export type FacultyResearchPage={papers:Faculty['papers'];total:number;nextOffset:number|null};
 export type DirectoryData={universities:University[];faculty:Faculty[]};
 export const rankOptions=['Professor','Associate Professor','Assistant Professor'];
 export type Filters={query:string;keywords:string[];ranks:string[];universityIds:string[]};

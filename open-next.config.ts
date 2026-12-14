@@ -1,5 +1,5 @@
 import { defineCloudflareConfig } from '@opennextjs/cloudflare';
 
-// All application pages read Neon at request time. No R2 cache or paid
-// Cloudflare Images binding is required for the current application.
+// University, Research and Copilot shells are static; public data APIs use the
+// Workers Cache API. No R2/KV or Cloudflare Images binding is required.
 export default defineCloudflareConfig();

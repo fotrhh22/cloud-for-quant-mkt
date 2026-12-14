@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
+import { publicData, peekPublicData, preloadPublicData } from '@/lib/client-data-cache';
 import { Search, X, ExternalLink, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import ResearchKeywordFilter from './research-keyword-filter';
-import type { LibraryArticle,ResearchMetadata,ResearchResults,ResearchKeyword } from '@/lib/research-types';
+import type { LibraryArticle,ResearchMetadata,ResearchResults,ResearchKeyword,ResearchKeywordResults } from '@/lib/research-types';
 
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 type Filters={year:string;month:string;journal:string};
@@ -17,43 +18,52 @@ function Article({article:a,renderFaculty,onKeyword}:{article:LibraryArticle;ren
  </article>;
 }
 
-export default function ResearchBrowser({renderFaculty}:{renderFaculty:(id:string)=>ReactNode}){
- const [metadata,setMetadata]=useState<ResearchMetadata|null>(null);const [metaError,setMetaError]=useState(false);const [retry,setRetry]=useState(0);
+export default function ResearchBrowser({renderFaculty,onFacultyNeeded}:{renderFaculty:(id:string)=>ReactNode;onFacultyNeeded:(ids:string[])=>Promise<void>}){
+ const [metadata,setMetadata]=useState<ResearchMetadata|null>(peekPublicData<ResearchMetadata>('/api/research/options')??null);const [metaError,setMetaError]=useState(false);const [retry,setRetry]=useState(0);
  const [selectedJournal,setSelectedJournal]=useState<string|null>(null);
  const [keywords,setKeywords]=useState<ResearchKeyword[]>([]);const [keywordOptions,setKeywordOptions]=useState<ResearchKeyword[]>([]);
+ const [facetOpen,setFacetOpen]=useState(false),[facetQuery,setFacetQuery]=useState(''),[facetSearch,setFacetSearch]=useState(''),[facetTotal,setFacetTotal]=useState(0),[facetLoading,setFacetLoading]=useState(false),[facetError,setFacetError]=useState(false),[facetRetry,setFacetRetry]=useState(0);
+ const [linkError,setLinkError]=useState(false);
  const [filters,setFilters]=useState<Filters>(all);const [query,setQuery]=useState('');const [debouncedQuery,setDebouncedQuery]=useState('');const [page,setPage]=useState(1);
  const [results,setResults]=useState<ResearchResults|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState(false);const [resultRetry,setResultRetry]=useState(0);
  useEffect(()=>{
-  const controller=new AbortController();setMetaError(false);
-  fetch('/api/research/options',{signal:controller.signal}).then(async r=>{if(!r.ok)throw new Error();return r.json();}).then((data:ResearchMetadata)=>{
-   setMetadata(data);
-  }).catch(()=>{if(!controller.signal.aborted){setMetaError(true);setLoading(false);}});
-  return()=>controller.abort();
+  let active=true;setMetaError(false);
+  publicData<ResearchMetadata>('/api/research/options').then(data=>{if(active)setMetadata(data);}).catch(()=>{if(active){setMetaError(true);setLoading(false);}});
+  return()=>{active=false;};
  },[retry]);
  useEffect(()=>{const timer=setTimeout(()=>setDebouncedQuery(query.trim()),250);return()=>clearTimeout(timer);},[query]);
+ useEffect(()=>{const timer=setTimeout(()=>setFacetSearch(facetQuery.trim()),200);return()=>clearTimeout(timer);},[facetQuery]);
+ const scopeParams=new URLSearchParams();if(filters.year)scopeParams.set('year',filters.year);if(filters.month)scopeParams.set('month',filters.month);if(filters.journal)scopeParams.set('journal',filters.journal);if(debouncedQuery)scopeParams.set('q',debouncedQuery);
+ const scopeKey=scopeParams.toString();const resultParams=new URLSearchParams(scopeParams);resultParams.set('page',String(page));keywords.map(k=>k.id).sort().forEach(id=>resultParams.append('keyword',id));
+ const resultUrl='/api/research?'+resultParams;
  useEffect(()=>{
-  if(!metadata||selectedJournal===null)return;const controller=new AbortController();setLoading(true);setError(false);
-  const params=new URLSearchParams({page:String(page)});if(filters.year)params.set('year',filters.year);if(filters.month)params.set('month',filters.month);if(filters.journal)params.set('journal',filters.journal);if(debouncedQuery)params.set('q',debouncedQuery);keywords.forEach(k=>params.append('keyword',k.id));
-  fetch(`/api/research?${params}`,{signal:controller.signal}).then(async r=>{if(!r.ok)throw new Error();return r.json();}).then((data:ResearchResults)=>{setResults(data);setKeywordOptions(data.keywords);setLoading(false);}).catch(()=>{if(!controller.signal.aborted){setError(true);setLoading(false);}});
-  return()=>controller.abort();
- },[metadata,selectedJournal,filters,debouncedQuery,keywords,page,resultRetry]);
+  if(selectedJournal===null)return;let active=true;setLoading(!peekPublicData(resultUrl));setError(false);setLinkError(false);
+  publicData<ResearchResults>(resultUrl).then(data=>{if(active){setResults(data);setLoading(false);void onFacultyNeeded(data.items.flatMap(a=>a.facultyIds)).catch(()=>{if(active)setLinkError(true);});}}).catch(()=>{if(active){setError(true);setLoading(false);}});
+  return()=>{active=false;};
+ },[selectedJournal,resultUrl,resultRetry,onFacultyNeeded]);
+ useEffect(()=>{
+  if(!facetOpen||selectedJournal===null)return;let active=true;setFacetLoading(true);setFacetError(false);
+  const params=new URLSearchParams(scopeKey);if(facetSearch)params.set('keywordQuery',facetSearch);
+  publicData<ResearchKeywordResults>('/api/research/keywords?'+params).then(data=>{if(active){setKeywordOptions(data.items);setFacetTotal(data.total);setFacetLoading(false);}}).catch(()=>{if(active){setFacetError(true);setFacetLoading(false);}});
+  return()=>{active=false;};
+ },[facetOpen,selectedJournal,scopeKey,facetSearch,facetRetry]);
  function update(next:Filters){setLoading(true);setResults(null);setFilters(next);setPage(1);}
  function search(value:string){setQuery(value);setPage(1);}
  function selectKeywords(values:ResearchKeyword[]){setLoading(true);setKeywords(values);setPage(1);}
  function clear(){if(filters.year||filters.month||query||debouncedQuery||keywords.length||page!==1){update({...all,journal:selectedJournal??''});setQuery('');setDebouncedQuery('');setKeywords([]);}}
- function chooseJournal(id:string){setKeywords([]);setKeywordOptions([]);setSelectedJournal(id);setFilters({...all,journal:id});setQuery('');setDebouncedQuery('');setPage(1);setResults(null);setLoading(true);setError(false);}
- function journalHome(){setKeywords([]);setKeywordOptions([]);setSelectedJournal(null);setFilters(all);setQuery('');setDebouncedQuery('');setPage(1);setResults(null);}
+ function chooseJournal(id:string){setFacetOpen(false);setFacetQuery('');setFacetSearch('');setKeywords([]);setKeywordOptions([]);setSelectedJournal(id);setFilters({...all,journal:id});setQuery('');setDebouncedQuery('');setPage(1);setResults(null);setLoading(true);setError(false);}
+ function journalHome(){setFacetOpen(false);setFacetQuery('');setFacetSearch('');setKeywords([]);setKeywordOptions([]);setSelectedJournal(null);setFilters(all);setQuery('');setDebouncedQuery('');setPage(1);setResults(null);}
  const years=Array.from(new Set(metadata?.periods.map(p=>p.year)??[]));
  const selected=metadata?.journals.find(j=>j.id===selectedJournal);
  const abbreviations:Record<string,string>={'Marketing Science':'MS','Journal of Marketing Research':'JMR','Journal of Marketing':'JM','Quantitative Marketing and Economics':'QME','International Journal of Research in Marketing':'IJRM','Journal of Retailing':'JR'};
  const pages=results?Math.max(1,Math.ceil(results.total/results.pageSize)):1;
  return <div className="research-browser">{selectedJournal!==null&&<button className="breadcrumb" onClick={journalHome}><ChevronLeft size={16}/>Journals</button>}<div className="page-heading"><span className="eyebrow">FROM PAPERS TO PEOPLE</span><h1>{selectedJournal===null?'Explore Research':selected?.name??'All Research'}</h1><p>{selectedJournal===null?'Choose a journal. Discover its research and the faculty behind it.':'Browse publications by year, month, or research topic.'}</p></div>
  {metadata&&<div className="library-scope">{(selected?.count??metadata.total).toLocaleString()} published papers <span>·</span> {selected?'Selected journal':`${metadata.journals.length} journals`} <span>·</span> {years.length?`2022–${Math.max(...years)}`:'Published research'}</div>}
- {metaError?<div className="empty-state"><h2>Research library unavailable</h2><p>We couldn’t load the research library.</p><button className="secondary-button" onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Try again</button></div>:selectedJournal===null?<>{!metadata?<p className="library-loading" role="status">Loading journals…</p>:<><div className="journal-list-toolbar"><span>SELECT A JOURNAL</span><button className="text-button" onClick={()=>chooseJournal('')}>Browse all research<ChevronRight size={14}/></button></div><div className="journal-grid">{metadata.journals.map(j=><button key={j.id} className="journal-card" aria-label={`Explore ${j.name}`} onClick={()=>chooseJournal(j.id)}><span className="journal-mark">{abbreviations[j.name]??'JR'}</span><div><h2>{j.name}</h2><p>{j.count.toLocaleString()} publications</p></div><ChevronRight size={17} className="journal-enter"/></button>)}</div></>}</>:<>
+ {metaError?<div className="empty-state"><h2>Research library unavailable</h2><p>We couldn’t load the research library.</p><button className="secondary-button" onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Try again</button></div>:selectedJournal===null?<>{!metadata?<p className="library-loading" role="status">Loading journals…</p>:<><div className="journal-list-toolbar"><span>SELECT A JOURNAL</span><button className="text-button" onClick={()=>chooseJournal('')}>Browse all research<ChevronRight size={14}/></button></div><div className="journal-grid">{metadata.journals.map(j=><button key={j.id} className="journal-card" aria-label={`Explore ${j.name}`} onPointerEnter={()=>preloadPublicData('/api/research?journal='+encodeURIComponent(j.id)+'&page=1')} onFocus={()=>preloadPublicData('/api/research?journal='+encodeURIComponent(j.id)+'&page=1')} onClick={()=>chooseJournal(j.id)}><span className="journal-mark">{abbreviations[j.name]??'JR'}</span><div><h2>{j.name}</h2><p>{j.count.toLocaleString()} publications</p></div><ChevronRight size={17} className="journal-enter"/></button>)}</div></>}</>:<>
  <div className="search-field library-search"><Search size={20}/><input type="search" maxLength={200} autoComplete="off" aria-label="Search research" placeholder="Search titles, abstracts, or keywords" value={query} onChange={e=>search(e.target.value)}/>{query&&<button className="icon-button" aria-label="Clear research search" onClick={()=>search('')}><X size={16}/></button>}</div>
- <div className="library-filters journal-inner-filters"><label>Year<select aria-label="Research year" value={filters.year} disabled={!metadata} onChange={e=>update({...filters,year:e.target.value,month:''})}><option value="">All years</option>{years.map(year=><option value={year} key={year}>{year}</option>)}</select></label><label>Month<select aria-label="Research month" value={filters.month} disabled={!metadata} onChange={e=>update({...filters,month:e.target.value})}><option value="">All months</option>{months.map((month,i)=><option key={month} value={i+1}>{month}</option>)}</select></label><ResearchKeywordFilter options={keywordOptions} selected={keywords} loading={loading} onChange={selectKeywords}/></div>
+ <div className="library-filters journal-inner-filters"><label>Year<select aria-label="Research year" value={filters.year} disabled={!metadata} onChange={e=>update({...filters,year:e.target.value,month:''})}><option value="">All years</option>{years.map(year=><option value={year} key={year}>{year}</option>)}</select></label><label>Month<select aria-label="Research month" value={filters.month} disabled={!metadata} onChange={e=>update({...filters,month:e.target.value})}><option value="">All months</option>{months.map((month,i)=><option key={month} value={i+1}>{month}</option>)}</select></label><ResearchKeywordFilter options={keywordOptions} selected={keywords} loading={facetLoading} total={facetTotal} error={facetError} onRetry={()=>setFacetRetry(n=>n+1)} onOpen={setFacetOpen} onSearch={setFacetQuery} onChange={selectKeywords}/></div>
  <div className="results-bar library-results"><p role="status">{loading?'Loading research…':error?'Research unavailable':<><strong>{results?.total.toLocaleString()??0}</strong> publications</>}</p><button className="text-button" onClick={clear} disabled={!metadata}><RotateCcw size={13}/>Reset filters</button></div>
- {error?<div className="empty-state"><h2>Couldn’t load publications</h2><button className="secondary-button" onClick={()=>setResultRetry(n=>n+1)}>Try again</button></div>:loading?<div className="library-loading" aria-label="Loading publications">Loading publications…</div>:results?.items.length?<><div className="library-articles">{results.items.map(a=><Article key={a.id} article={a} renderFaculty={renderFaculty} onKeyword={k=>{if(!keywords.some(v=>v.id===k.id)&&keywords.length<30)selectKeywords([...keywords,{...k,count:keywordOptions.find(v=>v.id===k.id)?.count??0}]);}}/>)}</div><nav className="library-pagination" aria-label="Research pages"><span>{((results.page-1)*results.pageSize+1).toLocaleString()}–{Math.min(results.page*results.pageSize,results.total).toLocaleString()} of {results.total.toLocaleString()}</span><div><button className="secondary-button" disabled={page<=1} onClick={()=>setPage(n=>n-1)}><ChevronLeft size={15}/>Previous</button><span>{page} / {pages}</span><button className="secondary-button" disabled={page>=pages} onClick={()=>setPage(n=>n+1)}>Next<ChevronRight size={15}/></button></div></nav></>:<div className="empty-state"><Search size={28}/><h2>No matching research</h2><p>Try another search term, month, year, or journal.</p><button className="secondary-button" onClick={clear}>Show all research</button></div>}
+ {error?<div className="empty-state"><h2>Couldn’t load publications</h2><button className="secondary-button" onClick={()=>setResultRetry(n=>n+1)}>Try again</button></div>:loading?<div className="library-loading" aria-label="Loading publications">Loading publications…</div>:results?.items.length?<><div className="library-articles">{results.items.map(a=><Article key={a.id} article={a} renderFaculty={id=>renderFaculty(id)??<button className="text-button" onClick={()=>{setLinkError(false);void onFacultyNeeded([id]).catch(()=>setLinkError(true));}}>{linkError?'Retry loading faculty':'Loading faculty…'}</button>} onKeyword={k=>{if(!keywords.some(v=>v.id===k.id)&&keywords.length<30)selectKeywords([...keywords,{...k,count:keywordOptions.find(v=>v.id===k.id)?.count??0}]);}}/>)}</div><nav className="library-pagination" aria-label="Research pages"><span>{((results.page-1)*results.pageSize+1).toLocaleString()}–{Math.min(results.page*results.pageSize,results.total).toLocaleString()} of {results.total.toLocaleString()}</span><div><button className="secondary-button" disabled={page<=1} onClick={()=>setPage(n=>n-1)}><ChevronLeft size={15}/>Previous</button><span>{page} / {pages}</span><button className="secondary-button" disabled={page>=pages} onClick={()=>setPage(n=>n+1)}>Next<ChevronRight size={15}/></button></div></nav></>:<div className="empty-state"><Search size={28}/><h2>No matching research</h2><p>Try another search term, month, year, or journal.</p><button className="secondary-button" onClick={clear}>Show all research</button></div>}
  </>}
  </div>;
 }
