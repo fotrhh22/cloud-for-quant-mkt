@@ -1,72 +1,71 @@
-# Neon 초기 SQL
+# Neon / PostgreSQL
 
-`schema.sql`이 기준 스키마다. PostgreSQL 15+ 및 Neon을 대상으로 한다. `quant_mkt` 스키마를 만들며 한 번만 적용한다. 전체 파일은 트랜잭션으로 적용되므로 오류 시 부분 생성되지 않는다.
+기준: 2026-12-14. 서비스는 `quant_mkt` 스키마를 사용한다. 현재 웹의 주 조회 경로는 정규화 테이블 전체를 합치는 초기 뷰가 아니라 교수 JSON projection·영어 Bio·저널 라이브러리다.
 
-## 적용 순서
+## 현재 사용 테이블
 
-빈 개발 DB에만 아래 순서로 실행한다. 연결 문자열은 로컬 환경변수로 전달하며 로그에 출력하지 않는다. `.env`를 psql이 자동으로 읽지는 않으므로 안전하게 환경변수를 로드한 뒤 실행한다.
+| 테이블 | 용도 |
+| --- | --- |
+| `universities`, `faculty`, `affiliations` | 대학·교수 ID·소속 기준 관계 |
+| `directory_universities` | 대학 표시/수집용 payload. 정적 화면 범위는 별도 코드 snapshot |
+| `directory_faculty_records` | 교수 기본정보·링크·출판 연구·검색용 OpenAlex 키워드 projection |
+| `directory_import_runs` | 전체 카탈로그 import 해시·수량 기록 |
+| `faculty_biographies` | 영어/한국어 Bio·원 payload·생성 근거 |
+| `faculty_openalex_sync`, `openalex_work_records`, `openalex_venue_policies` | 교수 연구 조회 상태·원 연구 레코드·게재처 정책 |
+| `research_ai_review_queue` | 과거 명칭을 유지하는 연구 판정 이력. 현재 종합 저널 판정은 텍스트 규칙 |
+| `marketing_journals`, `journal_articles` | 6개 저널과 2022년부터의 논문·서지·초록·키워드·검색 인덱스 |
+| `journal_article_faculty`, `journal_collection_runs` | 논문↔교수 연결·수집 이력 |
+
+초기 스키마의 `education`, 공통 taxonomy, evidence/summary 관련 테이블과 seed는 과거 조사/호환 구조를 포함한다. 테이블이 존재한다고 현재 UI 기능이나 검색 공급원이라는 뜻은 아니다. 별도 Education UI·공통 Topic/Method 태깅·임베딩 검색은 사용하지 않는다. 이번 문서 정리에서 테이블·연구 데이터는 삭제하지 않았다.
+
+## 새 빈 개발 DB 구축
+
+운영 중인 DB에 `schema.sql`을 다시 실행하지 않는다. 이 파일과 일부 초기 migration은 반복 적용을 전제로 하지 않는다. 적용 이력 관리는 수동이다. 실제 연결 값은 서버 `.env.local`에 두고 명령 인수에 넣지 않는다. 아래 helper는 `psql` 설치가 필요하며 direct URL이 있으면 우선 사용한다.
 
 ```sh
-psql "$DATABASE_URL_DIRECT" -X -v ON_ERROR_STOP=1 -f db/schema.sql
-psql "$DATABASE_URL_DIRECT" -X -v ON_ERROR_STOP=1 -f db/migrations/001_profile_sources.sql
-psql "$DATABASE_URL_DIRECT" -X -v ON_ERROR_STOP=1 -f db/seeds/001_universities.sql
-psql "$DATABASE_URL_DIRECT" -X -v ON_ERROR_STOP=1 -f db/seeds/002_keywords.sql
+python3 scripts/neon_db.py db/schema.sql
+for migration in db/migrations/*.sql; do
+  PGOPTIONS='-c search_path=quant_mkt,public' python3 scripts/neon_db.py "$migration"
+done
+python3 scripts/neon_db.py db/seeds/001_universities.sql
 ```
 
-seed는 충돌 시 기존 행을 보존해 반복 실행 가능하다. 수정된 seed로 기존 값을 덮어쓰지 않는다. 변경은 별도 UPDATE/마이그레이션으로 관리한다. 현재 파일 작성과 로컬 검증만 수행하며 원격 Neon은 변경하지 않는다.
+명시적 search_path는 한정되지 않은 옛 migration의 테이블을 `public`에 잘못 만들지 않기 위해 필요하다. 실제 데이터는 별도 백업/검토된 카탈로그가 필요하다. Git clone과 스키마 실행만으로 교수·Bio·논문 전체가 복원되지는 않는다.
 
-## 구조
+- `002_directory_catalog.sql`: 앱 projection.
+- `004`·`005`·`006`: OpenAlex 저장·범위·판정 이력.
+- `008_faculty_biographies.sql`: Bio.
+- `009_marketing_journal_library.sql`: 저널·논문·교수 연결과 인덱스.
+- `001`·`003`: 초기 프로필/학력 근거 구조. 현재 웹 학력 기능을 활성화하지 않는다.
 
-| 묶음 | 테이블 |
-| --- | --- |
-| 대학·교수·학력 | institutions, universities, faculty, faculty_identifiers, affiliations, education |
-| 연구·초안·출판본·저자 | research_works, work_versions, work_authors |
-| 출처·수집 원문·발췌 | sources, source_snapshots, evidence |
-| 사진·로고·CV·PDF | assets |
-| 주제·방법론·한영 동의어 | keywords, keyword_aliases, faculty_keywords, work_keywords |
-| 교수별 AI 요약과 근거 | faculty_summaries, summary_citations |
-| 사실 검증·충돌·누락·업데이트 | fact_assertions, faculty_coverage, collection_jobs, review_queue |
-| 프로필 원문·학력 근거 | faculty_profile_sections, education_evidence |
-| 사이트/API 연구물 대조·필드 수집 상태 | research_source_entries, research_reconciliations, faculty_field_observations |
+`002_keywords.sql`은 폐기한 공통 키워드 초안, `003_compiani_pilot.sql`은 초기 1명 파일럿이다. 현재 운영 데이터 초기화 명령에 넣지 않는다.
 
-조사 대상 대학과 학력 기관을 분리해 35개교 외 학교 학위도 저장한다. 한 교수의 복수 소속과 과거 이력을 보존한다. 저자는 연구 버전별로 저장해 초안/출판본에서 저자가 바뀌는 경우를 지원한다. 사진과 PDF의 binary는 DB에 넣지 않고 파일 경로와 출처만 저장한다.
+## 데이터 적재·업데이트
 
-`public_faculty`는 이름·Quant/Hybrid 판정·현재 소속의 승인 근거를 확인한다. 소속 근거 assertion의 field_key는 `appointment`, value는 `university_id`, `title_raw`, `academic_rank`, `is_current`를 포함하는 JSON이다. `faculty_directory`는 검증된 대학별 교수 목록이며 AI 요약은 포함하지 않는다. 상세 API만 요약을 가져온다. 뷰 이름은 공개 DB 권한을 뜻하지 않는다.
+월간 갱신은 [운영 문서](../docs/OPERATIONS.md)의 `refresh_research.py`, `refresh_marketing_journals.py`를 우선한다. 연구/저널 부분만 갱신하며 검증 가드와 트랜잭션을 사용한다.
 
-## 수집 후 저장 방식
+`sync_faculty_catalog.py`는 기존 로컬 카탈로그를 전체 import하는 과거 명령으로 35개 대학·331명 검사가 있고 projection 전체를 덮어쓸 수 있다. 일상적인 연구 갱신·신규 교수 추가에 무심코 실행하지 않는다. 교수 ID와 최신 Bio/링크·다른 수정의 보존을 먼저 검토한다.
 
-공식 사이트에서 직접 조사한 데이터도 동일한 테이블에 넣을 수 있다. 학교별 크롤러 구현이 선행되어야 하는 구조는 아니다.
+Bio는 `sync_faculty_biographies.py --expected N`으로 검증하고 `--execute`로 실제 upsert한다. 영어·한국어·원 근거는 저장하지만 현재 UI 응답은 영어만 사용한다.
 
-1. 대학과 공식 목록 source를 찾는다.
-2. 후보 faculty와 affiliation을 pending으로 저장한다.
-3. 원문 snapshot과 위치/발췌 evidence를 저장한다.
-4. fact_assertions에 이름·소속·학력·판정 근거를 기록하고 검토한다.
-5. 이름·소속·분류를 확인한 교수만 included로 전환한다.
-6. 사진·CV·학력·연구물·키워드를 추가한다. 미확인은 NULL/coverage로 남긴다.
-7. 원문 근거를 연결한 AI 요약을 생성하고 검증 후 current로 전환한다.
+저널 전체 수집의 exporter는 `db/seeds/010_marketing_journals_2022_2026.sql`을 생성한다. 수집 완료 후 SQL 적재가 필요할 때:
 
-Neon의 테이블/컬럼은 `quant_mkt.faculty`처럼 스키마를 명시해 사용한다. 이름 중복은 허용하고 slug는 유일하게 부여한다. 실제 연구물을 수집하기 전 교수 수나 논문 수를 임의 생성하지 않는다.
+```sh
+python3 scripts/neon_db.py db/migrations/009_marketing_journal_library.sql
+python3 scripts/neon_db.py db/seeds/010_marketing_journals_2022_2026.sql
+```
 
-## 실제 수집 파일럿과 로컬 검증
+이는 실제 DB 쓰기다. 기본 대학/교수와 해당 FK가 먼저 존재해야 한다. 기존 파일은 특정 시점의 snapshot이므로 최신 데이터를 원하면 먼저 collector/exporter를 실행한다. 월간 운영은 전체 snapshot 대신 증분 updater를 사용한다.
 
-`migrations/001_profile_sources.sql`은 기본 스키마 적용 후 한 번 실행한다. 기존 기본 스키마만 적용한 개발 DB에도 실행할 수 있다. 적용 이력 관리는 아직 수동이다.
+## 읽기·검증
 
-`seeds/003_compiani_pilot.sql`은 실제 공식/개인 페이지를 대조한 Giovanni Compiani 1명의 개발용 데이터다. 일반 seed와 달리 실제 교수·학력·연구 항목을 포함하므로 선택적으로 적용한다. 생성 입력과 원문은 `data/collection/2026-12-10/`에 있으며 `scripts/build_pilot_sql.py`로 다시 생성한다. 원격 Neon에는 아직 적용하지 않았다.
+웹은 `catalog.ts`, `research.ts`, Copilot은 `chat-context.ts`의 제한된 읽기 도구로 접근한다. 모델에 DB 비밀 키·임의 SQL 실행 권한을 주지 않는다. 서버 연결을 브라우저에 노출하지 않는다.
 
-PostgreSQL 실행 파일이 설치된 로컬에서 `python3 scripts/validate_profile_schema.py`로 스키마, migration, 기본 seed, 파일럿 반복 적재, 기존 smoke 검사, 새 관계 제약 검사를 재현한다. 이 검사는 `.env`를 읽지 않고 임시 Unix socket DB만 사용하며 종료 후 제거한다. 일반 앱에서는 외부 DB owner 연결을 사용하지 않는다.
+```sh
+node scripts/test_public_data.mjs --live-db
+node scripts/test_chat.mjs --live-db
+```
 
-사이트 원문의 Research Interests와 faculty Keywords를 구분하고, 논문 키워드는 `research_source_entries.keywords_raw`에 보존한다. 정규화한 교수 키워드의 `origin_kind`에는 선언된 관심분야/키워드/연구 기반 추론을 표시한다. `research_reconciliations`의 matched는 API 서지 매칭이며 전체 교수의 공개 승인이나 연구 내용 검증을 뜻하지 않는다.
+두 명령은 실제 Neon 읽기 검증을 포함한다. 스키마 생성/수집/데이터 import 검사가 아니다. `validate_profile_schema.py`와 `db/checks/`는 초기 구조용 별도 임시 PostgreSQL 검사이며 현재 웹 기능의 전체 회귀 테스트로 간주하지 않는다.
 
-전체 수집 상태와 미완료 범위는 [수집 검증 보고서](../docs/COLLECTION_VALIDATION.md)에 기록했다.
-
-## 서비스에서 추가로 지킬 규칙
-
-- 사실 변경, assertion 승인/이전 주장 처리, 관련 요약 stale 표시는 하나의 트랜잭션으로 실행.
-- 새 요약의 모든 핵심 주장에 citations가 있는지 검사하고 기존 current 교체도 트랜잭션 처리. SQL은 근거의 의미를 검증하지 못한다.
-- verified 태그, 승인 저자 매칭, 검증된 연구물만 사용자 검색/챗봇에 사용. 같은 분류 내 OR, 분류 간 AND이며 결과 교수는 DISTINCT 처리.
-- asset 제공 시 인물 일치·권리·검증 상태를 확인. rights_status=unknown은 재사용 허가가 아니며 placeholder로 처리.
-- 외부 원문 변경을 확인할 때 매번 새 snapshot을 만들지 않고 source+hash로 중복 제거. last_checked_at/last_success_at은 별도로 관리.
-- 학력에 없는 연도·전공을 추정하지 않는다. 소속의 연도만 알려진 경우 임의 날짜를 만들지 않는다.
-- DB owner URL은 서버에서만 사용. 배포 시 웹/챗봇은 최소 읽기 권한, 수집 worker는 쓰기 권한으로 분리. 임의 SQL을 챗봇에 노출하지 않는다.
-
-이 초기 버전은 전문 검색과 pg_trgm을 포함한다. pgvector/RAG 문서 조각은 모델·차원 결정 후 별도 마이그레이션으로 추가한다. 아직 앱·ORM이 없으므로 SQL을 유일한 기준으로 사용한다.
+데이터 포함·결측·이름 fallback·키워드 기준은 [데이터 파이프라인](../docs/DATA_PIPELINES.md)을 따른다.

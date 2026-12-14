@@ -1,30 +1,67 @@
-# Quant Marketing Explorer
+# Quant Marketing Cloud
 
-35개 대학·331개 교수 기록과 출판 연구를 Neon에서 읽는 Next.js 앱이다. University / Keyword·Name 탐색, 교수 상세, 공식 프로필·CV·개인 홈페이지 링크, 연구물·초록·키워드를 제공한다.
+35개 대학의 Quant Marketing 교수와 연구를 탐색하고, 관심사에 맞는 교수·논문을 추천받는 서비스다. Next.js·Neon·Cloudflare Workers/OpenNext를 사용한다.
 
-키워드는 원래 OpenAlex ID별 등장 논문 수의 단순 합이다. 임베딩·공통 주제/방법론 분류·별도 CV 학력 추출 UI는 사용하지 않는다. 교수별 키워드 종합은 화면에서 숨기고, 논문별 키워드만 표시한다. Research 목록은 고정 높이 상자에서 내부 스크롤한다.
+- 서비스: https://quant-marketing-cloud.fotrhh22.workers.dev/
+- 저장소: https://github.com/fotrhh22/cloud-for-quant-mkt
+- 2026-12-14 Neon 확인: 대학 **35개**, 교수 **331명**, 영어 Bio **331명**, Research 저널 **6개**, 저널 연구 **1,631편**. 운영 데이터 갱신에 따라 수량은 달라질 수 있다.
 
-AI Agent는 상단의 독립 탭과 `/agent` 페이지로 제공한다. 기본 Gemini 또는 사용자 API 키(Gemini·OpenAI·Claude)로 저장된 Bio·논문·초록·키워드를 검색해 답변한다. 기본 연결은 서버의 GEMINI_API_KEY가 필요하다. 현재 화면에 범위를 묶지 않고 전체 교수 대상 관심사 fit·관련 연구 추천을 목표로 한다. Bio는 Google 검색 grounding, 최근 연구 요약은 OpenAlex 자료로 분리한다.
+## 현재 기능
+
+| 탭 | 제공 기능 |
+| --- | --- |
+| Faculty | 대학별 탐색, 전체 이름·OpenAlex 키워드 검색, 대학·직급 필터, 교수 상세 페이지 |
+| Research | 6개 마케팅 저널의 2022년부터 현재까지 논문, 연도·월·키워드·검색 필터, 논문에서 등록 교수로 연결 |
+| Research Copilot | 전체 교수·저장 연구물을 모델의 읽기 전용 도구로 검색하고 근거 논문과 함께 답변 |
+
+교수 상세에는 사진·소속·직급·공식 프로필·개인 홈페이지·CV 링크, 영어 About, 출판 연구·초록·논문별 키워드를 표시한다. Bio와 논문은 독립적으로 로딩하며 연구는 20편씩 추가 조회한다.
+
+키워드는 OpenAlex keyword ID를 그대로 사용한다. 같은 논문에서는 1회씩 세고 교수별 등장 논문 수를 단순 합산한다. 교수별 키워드 종합·별도 Education UI·임베딩/공통 Topic·Method 분류는 현재 기능에 포함하지 않는다. 이름만으로 논문을 연결하는 fallback이 있어 동명이인 오류 가능성은 남아 있다.
+
+## 로컬 실행
 
 ```sh
-npm install
+npm ci
+cp .env.example .env.local
+# .env.local에 실제 환경변수를 설정한 뒤 실행
 npm run dev
-npm run typecheck
-npm run build
-npm run test:e2e
-python3 scripts/test_openalex_keyword_counts.py
-python3 scripts/test_openalex_research.py
-python3 scripts/test_text_research_filter.py
 ```
 
-앱은 서버 전용 DATABASE_URL을 사용한다. 로컬 비밀 키는 .env/.env.local에 두고 NEXT_PUBLIC_로 노출하지 않는다. E2E는 설치된 Chrome을 사용한다.
+기존 `.env.local`이 있으면 복사하지 않고 필요한 값만 갱신한다.
 
-- [현재 계획](docs/PROJECT_PLAN.md)
-- [원래 키워드 집계](docs/OPENALEX_KEYWORDS.md)
-- [전체 교수·연구 추천 AI chat](docs/AI_CHAT_PLAN.md)
-- [월별 GitHub Actions](docs/GITHUB_ACTIONS.md)
-- [Bio와 최근 연구 요약](docs/BIO_AND_RECENT_RESEARCH.md)
-- [주기적 갱신·신규 임용 대응](docs/SERVICE_MAINTENANCE.md)
-- [삭제 내역](docs/CLEANUP.json)
+| 환경변수 | 용도 |
+| --- | --- |
+| `DATABASE_URL` | 서버의 Neon pooled 연결 |
+| `DATABASE_URL_DIRECT` | 선택: 수집·SQL 적재 시 direct 연결 우선 사용 |
+| `GEMINI_API_KEY` | 기본 Gemini 채팅 및 별도 Bio 생성 배치 |
+| `GEMINI_CHAT_MODEL` | 선택: 기본 채팅 모델. 현재 코드 기본값 `gemini-3.8-flash` |
+| `OPENALEX_API_KEY` | 수집 작업용. 사이트 조회만 할 때는 불필요 |
 
-연구 재수집은 실제 API/DB 작업이며 이번 UI 정리와 별개다. 정기 배치와 스케줄 상태는 운영 문서를 확인한다. 사진·CV 텍스트·OpenAlex 원문 근거·이미지·자격 증명은 코드 정리에서 삭제하지 않았다.
+사용자 Gemini·OpenAI·Claude 키는 사이트 연결 설정에서 입력하며 서버 환경변수에 등록하지 않는다. 개인 키는 현재 탭 메모리에서만 유지한다. 실제 비밀 값은 Git에 넣거나 `NEXT_PUBLIC_*`로 노출하지 않는다.
+
+## 검증과 배포
+
+```sh
+npm run typecheck
+node scripts/test_public_data.mjs
+node scripts/test_public_data.mjs --live-db  # 실제 Neon 읽기 전용 검증
+node scripts/test_chat.mjs                 # 제공업체 mock 포함, 유료 모델 호출 없음
+npm run cf:build
+npm run cf:check                          # 업로드 없는 배포 사전 검증
+```
+
+`npm run test:e2e`는 설치된 Chrome과 로컬 데이터가 필요한 별도 브라우저 검사다. 위 HTTP·단위 검증과 구분한다.
+
+현재 배포는 GitHub의 Cloudflare 연동을 사용한다. `npm run cf:deploy`는 빌드 후 실제 배포하는 별도 명령이다. 설정·Secret·월간 수집 실행법은 운영 문서를 따른다.
+
+## 문서
+
+- [현재 구조와 화면·API](docs/ARCHITECTURE.md)
+- [데이터 기준·수집·키워드·Bio](docs/DATA_PIPELINES.md)
+- [환경변수·배포·월간 갱신·신규 교수 운영](docs/OPERATIONS.md)
+- [Research Copilot 도구·모델·답변 표시](docs/RESEARCH_COPILOT.md)
+- [성능 개선과 실제 측정값](docs/PERFORMANCE_REFACTOR.md)
+- [35개 대학 공식 목록 출처](docs/FACULTY_DIRECTORIES.md)
+- [Neon 테이블과 초기 구축](db/README.md)
+
+README는 현재 구현의 진입점이다. 과거 단계별 계획·파일럿 평가 문서는 중복을 제거하고 위 문서로 통합했다.

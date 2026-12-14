@@ -1,6 +1,6 @@
-# 전체 교수·연구 추천 AI Agent
+# Research Copilot
 
-기준: 2026-12-12. Faculty / Research / AI Agent 중 AI Agent는 전체 등록 대학·교수와 저장 연구물을 대상으로 한다. 현재 보고 있는 대학이나 교수로 범위를 자동 고정하지 않는다.
+기준: 2026-12-14. Faculty / Research / Research Copilot 중 Copilot은 전체 등록 대학·교수와 저장 연구물을 대상으로 한다. 현재 보고 있는 대학이나 교수로 범위를 자동 고정하지 않는다.
 
 ## 실행 흐름
 
@@ -55,4 +55,20 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 
 `chat-context.ts`는 공통 읽기 저장소이고, `chat-tools.ts`는 도구 설명·입력 스키마·실행 함수·근거 저장소다. 이 층은 향후 MCP 어댑터에서 재사용할 수 있다. 현재 웹은 제공업체의 네이티브 도구 호출을 사용하며, 외부 클라이언트용 MCP 서버 엔드포인트는 아직 공개하지 않는다.
 
-Bio 생성과 월간 수집은 별도 파이프라인이다. [BIO_AND_RECENT_RESEARCH.md](BIO_AND_RECENT_RESEARCH.md), [GITHUB_ACTIONS.md](GITHUB_ACTIONS.md)를 참고한다.
+## 화면과 Markdown
+
+상단 독립 탭과 `/agent` 경로를 사용한다. 연결 설정은 입력창의 전송 버튼 옆 모델 버튼에서 연다. 기본 Gemini 또는 개인 Gemini·OpenAI·Claude 키를 선택한다. 사용 가능한 모델 목록에서 대표 모델군을 고르며 키/제공업체 변경·명시적 새로고침 때 조회한다. 매 질문마다 모델 목록을 다시 요청하지 않는다. 개인 키는 현재 탭 메모리만 사용하고 로그인·영구 키 보관·Infisical 연동은 없다. 목록에 있는 모델도 실제 프로젝트 권한·할당량에 따라 호출이 거부될 수 있다.
+
+`chat-markdown.tsx` 하나를 모든 제공업체 응답에 사용한다. `react-markdown` + `remark-gfm`으로 문단·제목·강조·목록·인용·코드·표·취소선을 렌더링한다. 표는 독립 가로 스크롤을 제공하고 긴 추천은 번호 목록을 권장한다. raw HTML·모델 생성 이미지/임의 링크를 실행하지 않으며 검증된 논문 링크는 별도로 제공한다. 수식 전용 렌더러·실행형 다이어그램은 없다.
+
+## 현재 자료의 한계
+
+도구가 제공하는 것은 저장된 Bio·논문 메타데이터·초록·OpenAlex 키워드·교수 연결이다. CV/개인 홈페이지 링크가 있다고 그 전문을 모델에 전달하는 것은 아니다. 대화 중 Google 검색이나 논문 PDF 다운로드를 자동 실행하지 않는다. Google Search grounding은 별도 Bio 생성 배치의 기능이다.
+
+관심 주제를 직접 연구한 논문과 AI 등을 조사 도구/방법으로 사용한 논문을 구분하도록 안내한다. 이름 기반 연결과 OpenAlex 식별 오류 가능성이 있고, 모델 답변도 저장 초록보다 강한 주장을 만들 수 있다. 출처 클릭/상세 조회로 근거를 점검할 수 있도록 한다. 저장 초록으로 논문 전문을 읽은 것처럼 답하지 않는다.
+
+## 검증
+
+`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
+
+Bio/논문 생성·갱신은 [데이터 파이프라인](DATA_PIPELINES.md)과 [운영](OPERATIONS.md), 공개 화면 로딩은 [현재 구조](ARCHITECTURE.md)를 따른다.
