@@ -62,7 +62,7 @@ npm run cf:check                          # 업로드 없는 배포 사전 검�
 - [Research Copilot 도구·모델·답변 표시](docs/RESEARCH_COPILOT.md)
 - [성능 개선과 실제 측정값](docs/PERFORMANCE_REFACTOR.md)
 - [35개 대학 공식 목록 출처](docs/FACULTY_DIRECTORIES.md)
-- [교수 명단 기반 연구실·센터 조사](docs/RESEARCH_LABS_SURVEY.md) — 공식 사이트·연구 방향·자료·참여 교수 근거, 아직 서비스 미반영
+- [연구실·센터 확정 목록](docs/RESEARCH_LABS_SURVEY.md) — 46개 조직(6 / 13 / 27), 현재 교수 ID 71개·연결 82건. 역할·출처 포함, 아직 서비스 미반영
 - [Neon 테이블과 초기 구축](db/README.md)
 
 README는 현재 구현의 진입점이다. 과거 단계별 계획·파일럿 평가 문서는 중복을 제거하고 위 문서로 통합했다.
