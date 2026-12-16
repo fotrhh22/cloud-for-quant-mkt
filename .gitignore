@@ -28,3 +28,4 @@ data/*
 !data/faculty_asset_overrides.json
 !data/logo_layouts.json
 !data/university_logos.json
+!data/research_labs.json
