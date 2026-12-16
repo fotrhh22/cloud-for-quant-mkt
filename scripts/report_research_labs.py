@@ -36,6 +36,16 @@ def main():
             assert faculty['source_url'] and faculty['role'] and faculty['temporal_status']
             assert roster_ids is None or faculty['faculty_id'] in roster_ids
         assert all(m['content_review'] in ('link_only', 'text_reviewed') for m in org['materials'])
+        review = org.get('web_review')
+        if review:
+            assert review['search_performed'] and review['search_queries']
+            assert review['gemini_api_called'] is False
+            assert len({(p['name'], p['role']) for p in review['people']}) == len(review['people'])
+            for person in review['people']:
+                assert urlparse(person['source_url']).scheme in ('http', 'https')
+                if person['faculty_id']:
+                    assert any(f['faculty_id'] == person['faculty_id'] for f in links)
+                    assert roster_ids is None or person['faculty_id'] in roster_ids
 
     scopes = Counter(o['scope'] for o in organizations)
     statuses = Counter(o['verification_status'] for o in organizations)
@@ -59,6 +69,15 @@ def main():
     ]
     for u in universities:
         lines.append(f"| {u['name']} · {u['business_school']} | {u['faculty_with_readable_profile']} / {u['faculty_attempted']} | {u['current_core_organizations']} | {len(u['organization_ids'])} |")
+    if data.get('supplementary_web_review'):
+        supplement = data['supplementary_web_review']
+        conflicts = [o for o in organizations if o.get('web_review', {}).get('operating_status') == 'conflicting_official_leadership_sources']
+        lines += ['', '## 추가 웹 검색 조사', '',
+                  f"{supplement['checked_on']}에 {supplement['organizations_searched']}개 조직 각각 이름·대학·faculty/director/team 검색을 수행하고 후속 검색 {supplement['followup_searches']}건 및 공식 HTML 재확인으로 보완했다. Gemini API·Google Search Grounding API 호출은 0회다. 각 조직의 실제 검색어는 JSON의 `web_review.search_queries`에 저장했다.", '',
+                  f"{supplement['organizations_with_named_people']}개 조직에서 이름과 역할 근거를 추가로 정리했다. 기록은 {supplement['people_entries']}건이며 중복 인물, 교수 외 책임자·연구원, 설립자·과거 역할을 포함하므로 교수 수나 현재 전체 구성원 수로 해석하면 안 된다. 기존 Directory 연결은 {supplement['new_directory_links']}건 늘었다. 과거·임기 미확인 연결도 시점을 명시한다.", '',
+                  '현재 운영은 웹페이지 존재만으로 단정하지 않았다. 직접적인 최근 활동 근거가 있는 경우에만 날짜/기간을 덧붙이고, 나머지는 공식 목록·페이지 확인 수준으로 남겼다. 구성원은 전체 명부의 일부만 검증한 경우가 있으며, 원래 명단 밖의 교수도 이름·역할·출처를 저장하되 새 Faculty 레코드는 만들지 않았다.', '',
+                  '공식 책임자 명단 충돌: ' + ', '.join(o['name'] for o in conflicts) + '. 두 공식 페이지의 이름이 다른 상태를 기록했으며 임의로 한쪽을 확정하지 않았다.', '',
+                  '동명이인 연결은 이름과 대학을 함께 확인했다. 예를 들어 CMU Integrated Innovation Institute의 디자인 교수 Eric Anderson은 Kellogg 마케팅 교수 Eric Anderson에 연결하지 않았다. 기존에 별도 근거로 검증된 외부 fellow 관계는 유지했다.']
     lines += ['', '## 전체 검토 목록', '', '각 항목의 자료 링크는 공개 페이지에서 확인한 링크다. `link_only` 자료는 본문을 내려받아 검토했다는 뜻이 아니다. 전용 사이트를 확보하지 못한 항목에는 추측한 URL 대신 존재 근거를 표시한다. 현재 교수 명단과의 연결이 없는 항목은 연결 미확정으로 둔다.', '']
     for org in sorted(organizations, key=lambda o: (int(o['university_id'][1:]), o['name'])):
         u = university_by_id[org['university_id']]
@@ -76,6 +95,22 @@ def main():
         lines.append('- 공개 자료: ' + ('; '.join(f"[{m['label']}]({m['url']}) [{m['content_review']}]" for m in resources) if resources else '별도 자료 링크 미확보'))
         if org['notes']:
             lines.append(f"- 유의사항: {org['notes']}")
+        review = org.get('web_review')
+        if review:
+            lines += [f"- 추가 검색어: `{review['search_queries'][0]}`",
+                      f"- 운영 근거 상태: `{review['operating_status']}`. 전체 구성원 명부 확정 여부: 부분 확인."]
+            if review['people']:
+                lines += ['', '| 추가 확인한 인물 | 역할 | 구분·시점 | Directory 연결 |', '| --- | --- | --- | --- |']
+                for person in review['people']:
+                    affiliation = f"; {person['affiliation_as_listed']}" if person['affiliation_as_listed'] else ''
+                    lines.append(f"| [{person['name']}]({person['source_url']}) | {person['role']} | {person['person_type']}; {person['temporal_status']}{affiliation} | {'연결됨' if person['faculty_id'] else '미연결'} |")
+                lines.append('')
+            else:
+                lines.append('- 추가 확인 인물: 현재 이름·역할 근거 미확보')
+            for activity in review['recent_activity']:
+                lines.append(f"- 활동 근거: [{activity['description_ko']}]({activity['source_url']}) ({activity['activity_period']})")
+            for review_note in review['review_notes']:
+                lines.append(f'- 추가 검토 사항: {review_note}')
         lines.append('')
     lines += ['## 교수 페이지 접근 실패', '', '공식·개인 페이지 모두 읽지 못한 교수만 표시한다. 별도 조직 페이지에서 참여 근거가 확인된 교수는 위 목록에 연결될 수 있다.', '', '| 교수 | 대학 | 시도한 주소 |', '| --- | --- | --- |']
     for u in universities:
@@ -100,7 +135,7 @@ def main():
         writer.writerow(['university', 'name', 'type', 'scope', 'verification', 'official_site', 'evidence', 'research_focus', 'faculty_in_directory', 'materials'])
         for o in organizations:
             writer.writerow([university_by_id[o['university_id']]['name'], o['name'], o['organization_type'], o['scope'], o['verification_status'], o['official_site_url'], o['evidence_url'], o['research_focus_ko'], '; '.join(f['name'] for f in o['faculty_in_directory']), '; '.join(m['url'] for m in o['materials'])])
-    print(json.dumps({'reviewed': len(organizations), 'verified_current_core': len(core), 'status': dict(statuses), 'faculty_links': link_count, 'unique_linked_faculty': len(linked_ids), 'all_profile_urls_failed': len(failed)}))
+    print(json.dumps({'reviewed': len(organizations), 'verified_current_core': len(core), 'status': dict(statuses), 'faculty_links': link_count, 'unique_linked_faculty': len(linked_ids), 'all_profile_urls_failed': len(failed), 'supplementary_web_review': data.get('supplementary_web_review')}))
 
 
 if __name__ == '__main__':
