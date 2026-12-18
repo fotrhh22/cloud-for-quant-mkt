@@ -4,7 +4,7 @@ const entries=new Map<string,Entry>();const pending=new Map<string,Promise<unkno
 const MAX_ENTRIES=80,MAX_BYTES=12_000_000;
 export function peekPublicData<T>(url:string):T|undefined{const e=entries.get(url);if(e&&e.expires>Date.now())return e.value as T;entries.delete(url);}
 export async function publicData<T>(url:string,ttl=300_000):Promise<T>{
- if(!/^\/api\/(directory(?:[/?]|$)|faculty\/|research(?:[/?]|$)|labs(?:[/?]|$))/.test(url))throw new Error('Only public directory data can be cached');
+ if(!/^\/api\/(directory(?:[/?]|$)|faculty\/|research(?:[/?]|$))/.test(url))throw new Error('Only public directory data can be cached');
  const hit=peekPublicData<T>(url);if(hit!==undefined)return hit;
  const running=pending.get(url);if(running)return running as Promise<T>;
  const task=(async()=>{

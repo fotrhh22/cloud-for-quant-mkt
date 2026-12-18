@@ -35,7 +35,6 @@ def validate(data):
     faculty_ids = {f['id'] for f in json.loads(faculty_path.read_text())['faculty']} if faculty_path.exists() else None
     for org in orgs:
         uuid.UUID(org['id'])
-        assert isinstance(org.get('description_en'),str) and org['description_en'].strip()
         assert org['university_id'] in universities
         assert org['verification_status'].startswith('official_')
         for field in ('official_site_url', 'evidence_url', 'research_focus_source_url'):
@@ -81,7 +80,7 @@ def main():
     universities = {u['university_id']: u for u in data['universities']}
     categories = {c['id']: c for c in data['categories']}
     lines = ['# 연구실·센터 확정 목록', '',
-             f"자료 확인일: {data['checked_on']}. 사용자가 선택한 **46개 조직**만 유지한다. Neon 전용 테이블과 `/labs` 화면에 반영하는 기준 자료다.", '',
+             f"자료 확인일: {data['checked_on']}. 사용자가 선택한 **46개 조직**만 유지한다. 프론트엔드·Neon 반영 전의 기준 자료다.", '',
              '## 확정 범위', '',
              '| 범주 | 조직 | 현재 교수 연결이 있는 조직 | 고유 교수 ID | 연결 건수 |',
              '| --- | ---: | ---: | ---: | ---: |']
@@ -105,7 +104,6 @@ def main():
                   f"{university['name']} · {university['business_school']} / {categories[org['category']]['label']}", '',
                   f"- 공식 사이트: [{org['name']}]({org['official_site_url']})",
                   f"- 연구 방향: {org['research_focus_ko']}",
-                  f"- 웹 표시 소개: {org['description_en']}",
                   f"- 운영 근거 상태: `{org['operating_status']}`",
                   f"- 현재 Faculty in the directory: {', '.join(p['name'] for p in current_people(org)) or 'No linked faculty in this directory'}"]
         if org['university_relationship'] == 'faculty_affiliated_external_organization':
@@ -126,8 +124,6 @@ def main():
             lines.append('- 공개 자료: ' + '; '.join(f"[{m['label']}]({m['url']}) [{m['content_review']}]" for m in org['materials']))
         lines.append('')
     lines += ['## 기준 파일과 유지 방식', '',
-              '- Neon 적재: `python3 scripts/sync_research_labs.py`로 검증 후 `--execute`로 전용 테이블에 적재한다. 공개 교수 연결은 현재 역할만 적재하고 설립·과거·보류 근거는 payload에 보존한다.',
-              '- 소개는 공식 연구 방향을 출처 기반으로 정리한 한국어 요약과 영어 표시문이다. Gemini Bio 생성 결과가 아니며 `research_focus_source_url`로 근거를 보존한다.',
               '- 유일한 기준 데이터: [research_labs.json](../data/research_labs.json). 조직·인물·역할·출처는 여기서 수정한다.',
               '- 보고서 갱신: `python3 scripts/report_research_labs.py`. 검증만 실행하려면 `--check-only`를 붙인다. 네트워크·DB·LLM 호출은 없다.',
               '- CSV가 별도로 필요할 때만 `--csv /원하는/경로.csv`로 내보낸다. 기본 실행은 중복 CSV나 수집 캐시를 생성하지 않는다.',

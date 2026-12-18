@@ -69,15 +69,3 @@ node scripts/test_chat.mjs --live-db
 두 명령은 실제 Neon 읽기 검증을 포함한다. 스키마 생성/수집/데이터 import 검사가 아니다. `validate_profile_schema.py`와 `db/checks/`는 초기 구조용 별도 임시 PostgreSQL 검사이며 현재 웹 기능의 전체 회귀 테스트로 간주하지 않는다.
 
 데이터 포함·결측·이름 fallback·키워드 기준은 [데이터 파이프라인](../docs/DATA_PIPELINES.md)을 따른다.
-
-## 연구실·센터
-
-`010_research_organizations.sql`은 `research_organizations`, `research_organization_faculty`, `research_organization_imports`를 만든다. 조직과 대학, 현재 교수 관계는 FK로 연결하고 과거·보류·전체 조사 근거는 조직 payload에 보존한다. 현재 관계 테이블은 Director / Member / Affiliate / Fellow만 허용한다.
-
-```sh
-python3 scripts/sync_research_labs.py
-python3 scripts/sync_research_labs.py --execute
-node scripts/test_labs.mjs
-```
-
-기준은 `data/research_labs.json`의 46개 조직, 현재 교수 71명·82건이다. import는 트랜잭션과 수량 검사로 보호하며 기존 교수·Bio·논문 테이블을 변경하지 않는다. 공개 `/api/labs`는 간결한 영어 표시문과 현재 관계만 제공한다.

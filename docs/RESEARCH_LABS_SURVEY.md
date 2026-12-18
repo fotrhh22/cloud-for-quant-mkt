@@ -1,6 +1,6 @@
 # 연구실·센터 확정 목록
 
-자료 확인일: 2026-12-16. 사용자가 선택한 **46개 조직**만 유지한다. Neon 전용 테이블과 `/labs` 화면에 반영하는 기준 자료다.
+자료 확인일: 2026-12-16. 사용자가 선택한 **46개 조직**만 유지한다. 프론트엔드·Neon 반영 전의 기준 자료다.
 
 ## 확정 범위
 
@@ -33,7 +33,6 @@ University of Chicago · Booth / Marketing Research Centers & Groups
 
 - 공식 사이트: [Kilts Center for Marketing](https://www.chicagobooth.edu/research/kilts)
 - 연구 방향: 마케팅 실증 연구·소비자/소매/광고 데이터·학술 행사
-- 웹 표시 소개: Supports empirical marketing research through consumer, retail, and advertising data, research resources, and academic exchange.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Jean-Pierre Dube
 
@@ -50,7 +49,6 @@ University of Pennsylvania · Wharton / Interdisciplinary Research
 
 - 공식 사이트: [Wharton AI & Analytics Initiative](https://ai-analytics.wharton.upenn.edu/)
 - 연구 방향: AI·분석 연구를 포괄하는 상위 조직, 센터·랩 목록과 연구 지원
-- 웹 표시 소개: Connects research and affiliated labs across artificial intelligence, analytics, and their applications to business.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Aviv Nevo, David Reibstein, Kartik Hosanagar, Peter Fader, Pinar Yildirim, Ryan Dew, Ulrich Doraszelski, Eric Bradlow, Raghuram Iyengar
 
@@ -82,7 +80,6 @@ University of Pennsylvania · Wharton / Interdisciplinary Research
 
 - 공식 사이트: [Wharton Human-AI Research](https://ai.wharton.upenn.edu/)
 - 연구 방향: 인간과 AI의 상호작용·의사결정·생성형 AI 연구
-- 웹 표시 소개: Studies human–AI interaction, decision-making, and the use of generative AI in research and business.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Kartik Hosanagar, Pinar Yildirim, Ryan Dew
 
@@ -116,7 +113,6 @@ Northwestern University · Kellogg / Quant Marketing Labs
 
 - 공식 사이트: [Ad-Tech Research Lab](https://www.kellogg.northwestern.edu/academics-research/research-centers/adtlab/)
 - 연구 방향: 광고 효과 측정·디지털 광고·AI/통계/경제학, 연구·faculty fellows
-- 웹 표시 소개: Studies digital advertising, measurement, pricing, and promotions using causal inference, machine learning, and empirical industrial organization.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Ilya Morozov, Brett Gordon, Florian Zettelmeyer, Nils Wernerfelt, Anna Tuchman, Guy Aridor, Eric Anderson, Caio Waisman, Artem Timoshenko
 
@@ -145,7 +141,6 @@ Massachusetts Institute of Technology · Sloan / Interdisciplinary Research
 
 - 공식 사이트: [MIT Cryptoeconomics Lab](https://mitsloan.mit.edu/centers-initiatives/cryptoeconomics-lab/welcome-mit-cryptoeconomics-lab)
 - 연구 방향: 블록체인·데이터 무결성·디지털 경제
-- 웹 표시 소개: Studies blockchain, digital markets, and the integrity and economics of data.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -162,7 +157,6 @@ Massachusetts Institute of Technology · Sloan / Interdisciplinary Research
 
 - 공식 사이트: [MIT Initiative on the Digital Economy](https://ide.mit.edu/)
 - 연구 방향: 디지털 경제·플랫폼·데이터·실험·AI 연구와 행사
-- 웹 표시 소개: Studies how digital technologies, platforms, data, and AI change businesses, markets, and society.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Sinan Aral
 
@@ -178,7 +172,6 @@ Massachusetts Institute of Technology · Sloan / Marketing Research Centers & Gr
 
 - 공식 사이트: [New Data and Analytics Research Group](https://ide.mit.edu/research-group/social-networks-digital-experimentation/)
 - 연구 방향: 디지털 실험·사회적 영향·소비자 수요·인과추론
-- 웹 표시 소개: Studies consumer demand, social influence, and digital marketing using experimental design, applied statistics, machine learning, and causal inference.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Dean Eckles
 
@@ -195,7 +188,6 @@ Massachusetts Institute of Technology · Sloan / Quant Marketing Labs
 
 - 공식 사이트: [Social Analytics Lab](https://www.sinanaral.io/research/lab)
 - 연구 방향: 사회적 영향·소셜 네트워크·디지털 실험
-- 웹 표시 소개: Studies social networks, information diffusion, digital products, and online markets through large-scale experiments and observational analysis.
 - 운영 근거 상태: `official_listing_with_stale_member_biographies`
 - 현재 Faculty in the directory: Sinan Aral, Dean Eckles
 
@@ -214,7 +206,6 @@ Columbia University · Columbia Business School / Interdisciplinary Research
 
 - 공식 사이트: [AI in Business Initiative](https://business.columbia.edu/ai-in-business)
 - 연구 방향: AI 연구실·연구·행사를 포괄하는 상위 조직
-- 웹 표시 소개: Brings together research labs and collaborations on the impact and business applications of artificial intelligence.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -230,7 +221,6 @@ Columbia University · Columbia Business School / Interdisciplinary Research
 
 - 공식 사이트: [Algorithmic Economy Lab](https://business.columbia.edu/ai-in-business/labs/algorithmic-economy-lab)
 - 연구 방향: 알고리즘 의사결정·프라이버시·공정성·디지털 경제
-- 웹 표시 소개: Studies data-driven and algorithmic decision-making, with applications to allocation, privacy, fairness, and digital markets.
 - 운영 근거 상태: `official_listing_historical_leadership_only`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -247,7 +237,6 @@ Columbia University · Columbia Business School / Quant Marketing Labs
 
 - 공식 사이트: [Digital Twins Lab](https://business.columbia.edu/ai-in-business/labs/digital-twins-lab)
 - 연구 방향: LLM 기반 인간 행동 시뮬레이션·합성 데이터, 데이터셋·플랫폼·논문
-- 웹 표시 소개: Develops and evaluates LLM-based simulations of people and complex systems for marketing, behavioral research, and decision-making.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Olivier Toubia, George Gui, Kinshuk Jerath, Oded Netzer, Hortense Fong
 
@@ -283,7 +272,6 @@ Columbia University · Columbia Business School / Interdisciplinary Research
 
 - 공식 사이트: [Humans in the Digital Economy Lab](https://business.columbia.edu/ai-in-business/labs/humans-digital-economy-lab)
 - 연구 방향: 디지털 기술·자동화가 노동·경력·조직과 인간 의사결정에 미치는 영향
-- 웹 표시 소개: Studies how digital technologies and automation affect work, careers, organizations, and human behavior.
 - 운영 근거 상태: `official_listing_historical_leadership_only`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -300,7 +288,6 @@ Yale University · SOM / Interdisciplinary Research
 
 - 공식 사이트: [Center for Algorithms, Data, and Market Design at Yale](https://cadmy.yale.edu/)
 - 연구 방향: 알고리즘·데이터·시장 설계
-- 웹 표시 소개: Connects research in algorithms, data, economics, and market design.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -324,7 +311,6 @@ Yale University · SOM / Marketing Research Centers & Groups
 
 - 공식 사이트: [China India Insights Program](https://som.yale.edu/centers/china-india-insights-program)
 - 연구 방향: 신흥시장·중국/인도 소비자와 시장 연구; 현재 페이지 확인 필요
-- 웹 표시 소개: Studies consumers and markets in China, India, and other emerging economies.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: K Sudhir
 
@@ -340,7 +326,6 @@ Yale University · SOM / Marketing Research Centers & Groups
 
 - 공식 사이트: [Yale Center for Customer Insights](https://som.yale.edu/centers/center-for-customer-insights)
 - 연구 방향: 고객 인사이트·기업 협력·소비자 연구, 구성원·행사·insights
-- 웹 표시 소개: Connects academic research and industry partnerships to understand customers and changes in consumer behavior.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: K Sudhir, Alex Burnap, Jiwoong Shin, Kosuke Uetake, Soheil Ghili, Tong Wang
 
@@ -363,7 +348,6 @@ University of California, Berkeley · Haas / Interdisciplinary Research
 
 - 공식 사이트: [Berkeley Institute for Data Science](https://bids.berkeley.edu/)
 - 연구 방향: 학제적 데이터 과학·AI; 개별 교수 연결은 별도 확인
-- 웹 표시 소개: Supports interdisciplinary research and collaboration in data science and artificial intelligence.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -379,7 +363,6 @@ University of California, Berkeley · Haas / Interdisciplinary Research
 
 - 공식 사이트: [Fisher Center for Business Analytics](https://fcba.berkeley.edu/)
 - 연구 방향: 기업 분석·AI·마케팅 관련 데이터 연구
-- 웹 표시 소개: Studies how organizations create business value from data science and analytics, including digital marketing and networks.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Zsolt Katona
 
@@ -396,7 +379,6 @@ Harvard University · HBS / Quant Marketing Labs
 
 - 공식 사이트: [Customer Intelligence Lab](https://aiinstitute.hbs.edu/labs/customer-intelligence-lab/)
 - 연구 방향: 고객 데이터·개인화·AI·비정형 데이터·공정성
-- 웹 표시 소개: Studies how firms can use customer data, AI, and personalization to improve outcomes while addressing fairness and customer protection.
 - 운영 근거 상태: `official_pages_differ_on_roles`
 - 현재 Faculty in the directory: Madhav Kumar, Sunil Gupta
 
@@ -417,7 +399,6 @@ Harvard University · HBS / Interdisciplinary Research
 
 - 공식 사이트: [Innovations in Economic Measurement Lab](https://aiinstitute.hbs.edu/labs/innovations-in-economic-measurement-lab/)
 - 연구 방향: 디지털 거래 데이터·가격·경제 측정; 이전 명칭 Pricing Lab
-- 웹 표시 소개: Uses digital data and AI to develop economic measures, including research on prices and economic activity. Formerly the Pricing Lab.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -435,7 +416,6 @@ Harvard University · HBS / Interdisciplinary Research
 
 - 공식 사이트: [Platform Lab](https://aiinstitute.hbs.edu/labs/platform-lab/)
 - 연구 방향: 플랫폼 비즈니스 모델·경쟁·정책·사회 후생
-- 웹 표시 소개: Studies platform business models, competition, innovation, policy, and their effects on customers and social welfare.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -453,7 +433,6 @@ Harvard University · HBS / Interdisciplinary Research
 
 - 공식 사이트: [Trustworthy AI Lab](https://aiinstitute.hbs.edu/labs/trustworthy-ai-lab/)
 - 연구 방향: AI 신뢰·의사결정·비즈니스 응용
-- 웹 표시 소개: Studies trustworthy AI, including interpretability, fairness, robustness, privacy, and the use of AI in business decisions.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -471,7 +450,6 @@ University of California, Los Angeles · Anderson / Marketing Research Centers &
 
 - 공식 사이트: [Morrison Center for Marketing and Data Analytics](https://www.anderson.ucla.edu/about/centers/morrison-center-for-marketing-and-data-analytics)
 - 연구 방향: 마케팅·데이터 분석 연구·학술 교류
-- 웹 표시 소개: Supports research and academic exchange in marketing and data analytics, with a focus on consumer markets and behavior.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Jessica Fong, Dina Mayzlin, Ilya Morozov, Brett Gordon, Navdeep Sahni, Andrey Simonov, Tong Guo, Brett Hollenbeck, Elisabeth Honka, Robert Zeithammer, Tai Lam
 
@@ -500,7 +478,6 @@ Cornell University · Johnson / Interdisciplinary Research
 
 - 공식 사이트: [Digital Life Initiative](https://www.dli.tech.cornell.edu/)
 - 연구 방향: 디지털 기술·윤리·사회·경제 관련 연구
-- 웹 표시 소개: Studies the ethical, social, and economic implications of digital technologies.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Tommaso Bondi
 
@@ -517,7 +494,6 @@ University of Rochester · Simon / Marketing Research Centers & Groups
 
 - 공식 사이트: [Center for Pricing](https://simon.rochester.edu/why-simon/center-for-pricing)
 - 연구 방향: 가격·수요 모형·경쟁 전략의 연구와 교육
-- 웹 표시 소개: Supports research and education on pricing, demand modeling, and competitive strategy.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -533,7 +509,6 @@ University of Washington · Foster / Marketing Research Centers & Groups
 
 - 공식 사이트: [Center for Sales and Marketing Strategy](https://foster.uw.edu/centers/center-for-sales-and-marketing-strategy/)
 - 연구 방향: 판매·마케팅 전략·기업 협력 연구, 연구팀·논문
-- 웹 표시 소개: Connects researchers and businesses to study sales, marketing strategy, customer relationships, and business performance.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Pradeep Chintagunta, Oliver Rutz, Roland Rust, Jan B Heide, Alina Sorescu, Amalesh Sharma, Girish Mallapragada, Christine Moorman, Robert W. Palmatier, Jeffrey Shulman
 
@@ -558,7 +533,6 @@ University of North Carolina at Chapel Hill · Kenan-Flagler / Marketing Researc
 
 - 공식 사이트: [AiMark](https://aimark.org/)
 - 연구 방향: 소비재·브랜드 성장, 가구 패널 데이터와 학계·산업 공동 연구
-- 웹 표시 소개: Connects academic and industry research on consumer goods, brand growth, and household-panel data. An independent institute linked through participating faculty.
 - 운영 근거 상태: `search_inconclusive`
 - 현재 Faculty in the directory: Jan-Benedict Steenkamp
 - 대학 소유 센터가 아닌 외부 조직이며, 해당 대학 교수의 참여를 통해 연결된다.
@@ -578,7 +552,6 @@ University of Southern California · Marshall / Interdisciplinary Research
 
 - 공식 사이트: [Initiative on Digital Competition](https://www.marshall.usc.edu/institutes-and-centers/initiative-on-digital-competition)
 - 연구 방향: 디지털 플랫폼·경쟁·정책 연구
-- 웹 표시 소개: Studies competition, platforms, and policy in digital markets through collaboration across business and related disciplines.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Anthony Dukes, Davide Proserpio, Dina Mayzlin
 
@@ -598,7 +571,6 @@ University of Southern California · Marshall / Interdisciplinary Research
 
 - 공식 사이트: [Institute for Outlier Research in Business](https://www.marshall.usc.edu/institutes-and-centers/institute-for-outlier-research-in-business)
 - 연구 방향: 경영학의 새로운 연구 질문·고위험 연구 지원
-- 웹 표시 소개: Supports novel and exploratory business research through research funding, visiting fellows, and academic conferences.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -615,7 +587,6 @@ University of Minnesota · Carlson / Marketing Research Centers & Groups
 
 - 공식 사이트: [Institute for Research in Marketing](https://carlsonschool.umn.edu/centers-institutes/institute-research-marketing/about)
 - 연구 방향: 마케팅 연구와 기업/연구자 연결
-- 웹 표시 소개: Connects marketing researchers and practitioners to share research insights and develop academic–industry dialogue.
 - 운영 근거 상태: `conflicting_official_leadership_sources`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -633,7 +604,6 @@ Washington University in St. Louis · Olin / Interdisciplinary Research
 
 - 공식 사이트: [Center for Analytics and Business Insights](https://olin.washu.edu/faculty-and-research/research-centers/center-for-analytics-and-business-insights/index.php)
 - 연구 방향: AI·경영 분석·기업 협력, 연구·Data for Good
-- 웹 표시 소개: Supports research and applied collaboration in artificial intelligence, analytics, and business decision-making.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Seethu Seetharaman
 
@@ -650,7 +620,6 @@ University of Texas at Dallas · Jindal / Marketing Research Centers & Groups
 
 - 공식 사이트: [Morris Hite Center for Product Development and Marketing Research](https://jindal.utdallas.edu/centers-of-excellence/morris-hite-center-for-marketing/)
 - 연구 방향: 마케팅 과학·신제품 개발 연구 지원
-- 웹 표시 소개: Supports research in marketing science, new product development, and the management of established products.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 - 검토 사항: Official center overview and educational/research support pages found; no current named faculty leadership verified in this supplementary search.
@@ -662,7 +631,6 @@ University of Maryland · Smith / Interdisciplinary Research
 
 - 공식 사이트: [Center for Artificial Intelligence in Business](https://www.rhsmith.umd.edu/centers-initiatives/artificial-intelligence-business)
 - 연구 방향: AI의 기업 활용·고객/사회 영향 연구
-- 웹 표시 소개: Studies the business applications of AI and their effects on customers, organizations, and society.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Jason Choi
 
@@ -681,7 +649,6 @@ University of Maryland · Smith / Marketing Research Centers & Groups
 
 - 공식 사이트: [Center for Excellence in Service](https://www.rhsmith.umd.edu/centers-initiatives/ces)
 - 연구 방향: 서비스 마케팅·디지털 서비스·고객 관계 연구
-- 웹 표시 소개: Studies service marketing, customer relationships, digital services, and practices that improve service quality.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Roland Rust, P K Kannan, Wendy Moe, Yogesh Joshi, Steven Shugan, Jan-Benedict Steenkamp
 
@@ -702,7 +669,6 @@ Purdue University · Daniels / Interdisciplinary Research
 
 - 공식 사이트: [Center for Behavioral Economics, Experiments and Public Policy](https://business.purdue.edu/centers/beep/home.php)
 - 연구 방향: 행동경제학·실험·공공정책
-- 웹 표시 소개: Supports research in behavioral economics, experiments, and public policy.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -729,7 +695,6 @@ Purdue University · Daniels / Interdisciplinary Research
 
 - 공식 사이트: [Krenicki Center for Business Analytics & Machine Learning](https://business.purdue.edu/centers/krenicki-center/home.php)
 - 연구 방향: 경영 분석·ML·기업 협력 프로젝트
-- 웹 표시 소개: Connects researchers, students, and industry partners around business analytics, machine learning, and applied projects.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -745,7 +710,6 @@ University of California, San Diego · Rady / Interdisciplinary Research
 
 - 공식 사이트: [Center for Industry Research](https://rady.ucsd.edu/why/centers/industry-research/)
 - 연구 방향: 산학 연구와 세부 research labs, 실험·의사결정·분석
-- 웹 표시 소개: Connects industry partners with faculty research and specialist labs in experimentation, decision-making, and analytics.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 - 검토 사항: Official parent center describes faculty collaboration and lists research labs. A full named parent-center faculty roster was not established.
@@ -757,7 +721,6 @@ University of California, San Diego · Rady / Interdisciplinary Research
 
 - 공식 사이트: [Forecasting Lab](https://rady.ucsd.edu/why/centers/industry-research/labs/forecasting.html)
 - 연구 방향: 예측 방법·모형 평가
-- 웹 표시 소개: Studies forecasting methods and the evaluation of predictive models.
 - 운영 근거 상태: `official_html_rechecked_after_inconclusive_search`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -774,7 +737,6 @@ University of California, San Diego · Rady / Quant Marketing Labs
 
 - 공식 사이트: [Platforms and Ads Lab](https://rady.ucsd.edu/why/centers/industry-research/labs/platforms-and-ads.html)
 - 연구 방향: 플랫폼 설계·광고·소비자 주의·광고 효과 측정
-- 웹 표시 소개: Studies platform design, consumer attention, and advertising effects using field experiments, econometrics, theory, and machine learning.
 - 운영 근거 상태: `official_html_rechecked_after_inconclusive_search`
 - 현재 Faculty in the directory: Kenneth Wilbur
 
@@ -791,7 +753,6 @@ University of California, San Diego · Rady / Quant Marketing Labs
 
 - 공식 사이트: [Pricing and Revenue Management Lab](https://rady.ucsd.edu/why/centers/industry-research/labs/pricing-and-revenue-management.html)
 - 연구 방향: 가격·수익 관리·경쟁
-- 웹 표시 소개: Studies pricing, demand, promotions, and revenue management using field experiments, structural models, and algorithmic analysis.
 - 운영 근거 상태: `official_html_rechecked_after_inconclusive_search`
 - 현재 Faculty in the directory: Karsten Hansen
 
@@ -808,7 +769,6 @@ Pennsylvania State University · Smeal / Marketing Research Centers & Groups
 
 - 공식 사이트: [Institute for the Study of Business Markets](https://isbm.org/)
 - 연구 방향: B2B 마케팅·산업시장 연구, 기업 협력·연구 지원
-- 웹 표시 소개: Supports business-to-business marketing research, academic–industry collaboration, and research development.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Stefan Wuyts, John Andrew Petersen, Sotires Pagiavlas
 
@@ -829,7 +789,6 @@ University of Florida · Warrington / Interdisciplinary Research
 
 - 공식 사이트: [Business Analytics & Artificial Intelligence Center](https://warrington.ufl.edu/faculty-research/research-centers/business-analytics-and-artificial-intelligence-center/)
 - 연구 방향: AI·경영 분석·마케팅/플랫폼 응용
-- 웹 표시 소개: Supports research and resources for business analytics, artificial intelligence, and their applications in business.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -845,7 +804,6 @@ Ohio State University · Fisher / Marketing Research Centers & Groups
 
 - 공식 사이트: [Nationwide Center for Advanced Customer Insights](https://fisher.osu.edu/centers-partnerships/ncaci/)
 - 연구 방향: 고객생애가치·만족·마케팅 효과·예측 모형
-- 웹 표시 소개: Connects university researchers and industry partners to study customer insights, marketing outcomes, satisfaction, and predictive models.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -861,7 +819,6 @@ University of Arizona · Eller / Interdisciplinary Research
 
 - 공식 사이트: [INSITE: Center for Business Intelligence and Analytics](https://eller.arizona.edu/departments-research/centers-labs/business-intelligence-analytics)
 - 연구 방향: 기업 정보·비정형 데이터·비즈니스 분석
-- 웹 표시 소개: Studies business intelligence and analytics, including the use of organizational and unstructured data.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -878,7 +835,6 @@ Boston University · Questrom / Interdisciplinary Research
 
 - 공식 사이트: [Digital Business Institute](https://www.bu.edu/dbi/)
 - 연구 방향: 디지털 비즈니스·플랫폼·AI·기업 협력 연구
-- 웹 표시 소개: Connects faculty and industry research on digital business, platforms, artificial intelligence, and their effects on people and organizations.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Garrett Johnson
 
@@ -906,7 +862,6 @@ Boston University · Questrom / Interdisciplinary Research
 
 - 공식 사이트: [Platform Governance Research Lab](https://truthmarket.com/)
 - 연구 방향: 플랫폼 거버넌스·디지털 시장·정책; BU DBI 공식 사이트에서 연결
-- 웹 표시 소개: Studies how marketplace rules, advertising claims, and trust mechanisms affect buyers and sellers, including markets with AI agents.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: No linked faculty in this directory
 
@@ -930,7 +885,6 @@ Boston University · Questrom / Interdisciplinary Research
 
 - 공식 사이트: [Ravi K. Mehrotra Institute for Business, Markets, and Society](https://ibms.bu.edu/)
 - 연구 방향: 기업·시장·사회 관련 학제 연구
-- 웹 표시 소개: Supports interdisciplinary research on the relationships among business, markets, and society.
 - 운영 근거 상태: `official_listing_found_current_operation_not_independently_confirmed`
 - 현재 Faculty in the directory: Shuba Srinivasan
 
@@ -944,8 +898,6 @@ Boston University · Questrom / Interdisciplinary Research
 
 ## 기준 파일과 유지 방식
 
-- Neon 적재: `python3 scripts/sync_research_labs.py`로 검증 후 `--execute`로 전용 테이블에 적재한다. 공개 교수 연결은 현재 역할만 적재하고 설립·과거·보류 근거는 payload에 보존한다.
-- 소개는 공식 연구 방향을 출처 기반으로 정리한 한국어 요약과 영어 표시문이다. Gemini Bio 생성 결과가 아니며 `research_focus_source_url`로 근거를 보존한다.
 - 유일한 기준 데이터: [research_labs.json](../data/research_labs.json). 조직·인물·역할·출처는 여기서 수정한다.
 - 보고서 갱신: `python3 scripts/report_research_labs.py`. 검증만 실행하려면 `--check-only`를 붙인다. 네트워크·DB·LLM 호출은 없다.
 - CSV가 별도로 필요할 때만 `--csv /원하는/경로.csv`로 내보낸다. 기본 실행은 중복 CSV나 수집 캐시를 생성하지 않는다.

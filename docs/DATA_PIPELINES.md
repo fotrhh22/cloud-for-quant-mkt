@@ -68,11 +68,3 @@ Bio 생성 코드는 `generate_faculty_profiles.py`, 재개 가능한 배치는 
 Bio API 호출은 비용/쿼터가 발생할 수 있는 별도 배치다. 월간 논문 갱신이나 페이지 열람은 Bio를 재생성하지 않는다.
 
 실행·재시도·신규 임용 처리는 [운영](OPERATIONS.md), 실제 테이블은 [DB 안내](../db/README.md)를 참고한다.
-
-## 연구실·센터
-
-확정 목록은 `data/research_labs.json`의 46개 조직(Quant Marketing Labs 6, Marketing Centers & Groups 13, Interdisciplinary 27)이다. 공식 연구 방향을 출처 기반으로 요약한 `research_focus_ko`와 영어 표시문 `description_en`을 저장한다. Gemini Bio 호출·추가 생성 API는 사용하지 않는다. 소개는 최근 활동이나 현재 운영 보장과 구분한다.
-
-`sync_research_labs.py --execute`는 조직 payload와 현재 역할 관계만 전용 Neon 테이블에 적재한다. Founder / Former / Emeritus는 별도 근거로 남기고 충돌·임기 미확인·Scholar 인정만 있는 관계는 현재 카드로 연결하지 않는다. 교수 ID가 없는 인물은 새 교수로 자동 생성하지 않는다. 현재 연결은 25개 조직·고유 교수 71명·관계 82건이며, 나머지 21개 조직도 공식 사이트와 연구 방향을 표시한다.
-
-상세 근거는 [확정 목록](RESEARCH_LABS_SURVEY.md), DB 적재는 [DB 문서](../db/README.md)를 따른다.
