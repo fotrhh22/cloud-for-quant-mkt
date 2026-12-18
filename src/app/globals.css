@@ -172,7 +172,8 @@ html{scrollbar-gutter:stable}
 .lab-website{font-size:12px;display:inline-flex;align-items:center;gap:6px}
 .lab-faculty{margin-top:21px;padding-top:18px;border-top:1px solid var(--border)}
 .lab-faculty>h3{font-size:12px;font-weight:600;margin-bottom:14px}
-.lab-faculty-grid{display:grid;gap:12px}
+.lab-faculty-grid{display:grid;gap:12px;max-height:420px;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior-y:contain;padding-right:5px}
+.lab-faculty-grid:focus-visible{outline:2px solid var(--navy);outline-offset:4px}
 .lab-faculty-item{min-width:0}
 .lab-role{font-size:10px;color:#6b7890;margin-bottom:6px}
 .lab-faculty .faculty-card{width:100%;min-height:115px;padding:16px;gap:15px}
@@ -185,5 +186,6 @@ html{scrollbar-gutter:stable}
  .mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .mode-switch button{width:100%;min-width:0;padding:7px 6px;font-size:12px}
  .lab-card{padding:20px}.lab-card>h2{font-size:21px}
+ .lab-faculty-grid{max-height:310px}
  .labs-toolbar select{font-size:16px;padding:0 8px}.labs-toolbar{gap:12px}
 }
