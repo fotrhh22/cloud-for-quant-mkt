@@ -12,6 +12,7 @@
 | --- | --- |
 | Faculty | 대학별 탐색, 전체 이름·OpenAlex 키워드 검색, 대학·직급 필터, 교수 상세 페이지 |
 | Research | 6개 마케팅 저널의 2022년부터 현재까지 논문, 연도·월·키워드·검색 필터, 논문에서 등록 교수로 연결 |
+| Labs & Centers | 46개 연구조직, 대학·범주·검색 필터, 현재 역할 교수 71명·82건을 기존 상세로 연결 |
 | Research Copilot | 전체 교수·저장 연구물을 모델의 읽기 전용 도구로 검색하고 근거 논문과 함께 답변 |
 
 교수 상세에는 사진·소속·직급·공식 프로필·개인 홈페이지·CV 링크, 영어 About, 출판 연구·초록·논문별 키워드를 표시한다. Bio와 논문은 독립적으로 로딩하며 연구는 20편씩 추가 조회한다.
@@ -62,7 +63,7 @@ npm run cf:check                          # 업로드 없는 배포 사전 검�
 - [Research Copilot 도구·모델·답변 표시](docs/RESEARCH_COPILOT.md)
 - [성능 개선과 실제 측정값](docs/PERFORMANCE_REFACTOR.md)
 - [35개 대학 공식 목록 출처](docs/FACULTY_DIRECTORIES.md)
-- [연구실·센터 확정 목록](docs/RESEARCH_LABS_SURVEY.md) — 46개 조직(6 / 13 / 27), 현재 교수 ID 71개·연결 82건. 역할·출처 포함, 아직 서비스 미반영
+- [연구실·센터 확정 목록](docs/RESEARCH_LABS_SURVEY.md) — 46개 조직(6 / 13 / 27), 현재 교수 ID 71개·연결 82건. 역할·출처 포함, Neon·`/labs` 구현
 - [Neon 테이블과 초기 구축](db/README.md)
 
 README는 현재 구현의 진입점이다. 과거 단계별 계획·파일럿 평가 문서는 중복을 제거하고 위 문서로 통합했다.

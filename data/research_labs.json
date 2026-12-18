@@ -43,7 +43,9 @@
   "provenance": {
     "method": "Faculty-profile discovery, web search and official-page review",
     "gemini_api_calls": 0,
-    "coverage_note": "Selected catalog, not a complete census of all university labs or all members. Official listing does not independently prove current operation."
+    "coverage_note": "Selected catalog, not a complete census of all university labs or all members. Official listing does not independently prove current operation.",
+    "overview_method": "Assistant-written source-based summaries; English rendering of the reviewed research direction, not Gemini-generated biographies.",
+    "overview_source_field": "organizations[].research_focus_source_url"
   },
   "universities": [
     {
@@ -335,7 +337,8 @@
       "review_queries": [
         "\"Kilts Center for Marketing\" Chicago Booth faculty leadership team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports empirical marketing research through consumer, retail, and advertising data, research resources, and academic exchange."
     },
     {
       "id": "4930aad5-7048-5184-87dd-16563a32e823",
@@ -795,7 +798,8 @@
       "review_queries": [
         "\"Wharton AI & Analytics Initiative\" Penn Wharton faculty leadership team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects research and affiliated labs across artificial intelligence, analytics, and their applications to business."
     },
     {
       "id": "b3c323d1-3dc8-5b12-ba32-85cd7105f051",
@@ -1300,7 +1304,8 @@
       "review_queries": [
         "\"Wharton Human-AI Research\" Penn Wharton faculty leadership team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies human–AI interaction, decision-making, and the use of generative AI in research and business."
     },
     {
       "id": "c3697efb-e8df-5484-8f96-b23d0af3522d",
@@ -1650,7 +1655,8 @@
       "review_queries": [
         "\"Ad-Tech Research Lab\" Northwestern Kellogg faculty directors team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies digital advertising, measurement, pricing, and promotions using causal inference, machine learning, and empirical industrial organization."
     },
     {
       "id": "bc876566-ca18-58ea-bef0-0e9d981313c9",
@@ -1728,7 +1734,8 @@
       "review_queries": [
         "\"MIT Cryptoeconomics Lab\" MIT Sloan faculty directors team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies blockchain, digital markets, and the integrity and economics of data."
     },
     {
       "id": "3f12fe3d-7263-57ee-9cec-ed0da5b060ff",
@@ -1818,7 +1825,8 @@
       "review_queries": [
         "\"MIT Initiative on the Digital Economy\" MIT Sloan faculty directors team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies how digital technologies, platforms, data, and AI change businesses, markets, and society."
     },
     {
       "id": "5aac10ce-d08e-53b3-aa24-4d72975894ba",
@@ -1873,7 +1881,8 @@
       ],
       "notes": [
         "Supplementary search found an IDE account announcement about Dean Eckles and the group; official research-group page remains the primary role source."
-      ]
+      ],
+      "description_en": "Studies consumer demand, social influence, and digital marketing using experimental design, applied statistics, machine learning, and causal inference."
     },
     {
       "id": "37c169cf-e24f-5ffe-8636-8b572395dc2e",
@@ -1953,7 +1962,8 @@
       "notes": [
         "The team page contains outdated student biographies; Madhav Kumar is not treated as a current student/member.",
         "The page still describes some former students as students. Do not infer current student membership from this page."
-      ]
+      ],
+      "description_en": "Studies social networks, information diffusion, digital products, and online markets through large-scale experiments and observational analysis."
     },
     {
       "id": "e5edd2fd-0399-5d43-8422-d0c95072f508",
@@ -2006,7 +2016,8 @@
       "review_queries": [
         "\"AI in Business Initiative\" Columbia Business School faculty directors team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Brings together research labs and collaborations on the impact and business applications of artificial intelligence."
     },
     {
       "id": "c612772f-f494-5440-b0db-c56f9bffc9f6",
@@ -2061,7 +2072,8 @@
       ],
       "notes": [
         "Current landing/research page exists; leadership name is supported by a 2023 launch report, not a current member list."
-      ]
+      ],
+      "description_en": "Studies data-driven and algorithmic decision-making, with applications to allocation, privacy, fairness, and digital markets."
     },
     {
       "id": "7b7e0fb4-d37d-5210-8bee-548a3017b6ac",
@@ -2574,7 +2586,8 @@
       "review_queries": [
         "\"Digital Twins Lab\" Columbia Business School faculty directors team research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Develops and evaluates LLM-based simulations of people and complex systems for marketing, behavioral research, and decision-making."
     },
     {
       "id": "19659b0d-da30-5bc9-a1d1-b7d8ad64d0c7",
@@ -2629,7 +2642,8 @@
       ],
       "notes": [
         "Current landing/research page exists; leadership name is supported by a 2023 launch report, not a current member list."
-      ]
+      ],
+      "description_en": "Studies how digital technologies and automation affect work, careers, organizations, and human behavior."
     },
     {
       "id": "3fa19cca-3bbd-5036-9c85-1fbae104fad1",
@@ -2878,7 +2892,8 @@
       "review_queries": [
         "\"Center for Algorithms, Data, and Market Design at Yale\" Yale SOM faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects research in algorithms, data, economics, and market design."
     },
     {
       "id": "cc302af0-ef20-5d5c-bd36-fc2d0384f604",
@@ -2938,7 +2953,8 @@
       "review_queries": [
         "\"China India Insights Program\" Yale SOM faculty director research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies consumers and markets in China, India, and other emerging economies."
     },
     {
       "id": "49b10861-4932-5dde-87a1-e9aa316eec13",
@@ -3151,7 +3167,8 @@
       ],
       "notes": [
         "Vineet Kumar appears on the Yale page, but the directory assigns this name to Purdue; the identity/temporal relationship is not resolved here."
-      ]
+      ],
+      "description_en": "Connects academic research and industry partnerships to understand customers and changes in consumer behavior."
     },
     {
       "id": "03fd5cce-fc14-5ec6-a0e9-fe0705187104",
@@ -3216,7 +3233,8 @@
       "review_queries": [
         "\"Berkeley Institute for Data Science\" Berkeley Haas faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports interdisciplinary research and collaboration in data science and artificial intelligence."
     },
     {
       "id": "e789b072-8780-583a-ab0a-2a482205bead",
@@ -3299,7 +3317,8 @@
       "review_queries": [
         "\"Fisher Center for Business Analytics\" Berkeley Haas faculty director research"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies how organizations create business value from data science and analytics, including digital marketing and networks."
     },
     {
       "id": "ae9eb672-664a-54f1-a089-f851c0d8965b",
@@ -3414,7 +3433,8 @@
       "notes": [
         "Eva Ascarza is linked as co-founder, not assumed to be current lab director; the existing directory affiliation is not changed by this survey.",
         "Landing page lists Madhav Kumar and Sunil Gupta; a separate institute profile labels Eva Ascarza as PI. Do not interpret these differing role lists as a confirmed departure or a complete current leadership roster."
-      ]
+      ],
+      "description_en": "Studies how firms can use customer data, AI, and personalization to improve outcomes while addressing fairness and customer protection."
     },
     {
       "id": "41b351e7-0a7c-5945-afd3-09bfa06974f7",
@@ -3492,7 +3512,8 @@
       ],
       "notes": [
         "A dedicated IEM website was also found: https://www.iemlab.org/. Pricing Lab/Billion Prices Project are predecessor programs, not duplicate currently active labs."
-      ]
+      ],
+      "description_en": "Uses digital data and AI to develop economic measures, including research on prices and economic activity. Formerly the Pricing Lab."
     },
     {
       "id": "776ea951-afeb-5de7-a26c-812f8a075559",
@@ -3574,7 +3595,8 @@
       "review_queries": [
         "\"Platform Lab\" Harvard HBS faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies platform business models, competition, innovation, policy, and their effects on customers and social welfare."
     },
     {
       "id": "d6722f24-c8e3-5b27-84a3-1e43affd9033",
@@ -3673,7 +3695,8 @@
       "review_queries": [
         "\"Trustworthy AI Lab\" Harvard HBS faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies trustworthy AI, including interpretability, fairness, robustness, privacy, and the use of AI in business decisions."
     },
     {
       "id": "b24bef50-4a4b-5432-a566-176989e7c1ac",
@@ -4000,7 +4023,8 @@
       "notes": [
         "Fellow pages may contain conflicting old job titles/affiliations (including Brett Gordon). Links indicate the listed fellowship, not validation of current home university.",
         "External fellow profiles may retain former job titles and affiliations. Directory university records were not changed."
-      ]
+      ],
+      "description_en": "Supports research and academic exchange in marketing and data analytics, with a focus on consumer markets and behavior."
     },
     {
       "id": "46dc4360-6d63-5cd6-85ff-ae2ab85d90ce",
@@ -4088,7 +4112,8 @@
       "review_queries": [
         "\"Digital Life Initiative\" Cornell faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies the ethical, social, and economic implications of digital technologies."
     },
     {
       "id": "d242de8e-f2ee-5485-a63f-6ba65a90b680",
@@ -4141,7 +4166,8 @@
       "review_queries": [
         "\"Center for Pricing\" Rochester Simon faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports research and education on pricing, demand modeling, and competitive strategy."
     },
     {
       "id": "39d8c3f5-f275-5ee6-aeb7-eccf5018f166",
@@ -4408,7 +4434,8 @@
       "review_queries": [
         "\"Center for Sales and Marketing Strategy\" Washington Foster faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects researchers and businesses to study sales, marketing strategy, customer relationships, and business performance."
     },
     {
       "id": "8f14b5f0-b349-5180-8197-265a2116e8a8",
@@ -4487,7 +4514,8 @@
       "notes": [
         "Independent Dutch research institute connected through a UNC faculty member, not an UNC-owned center.",
         "AiMark is an independent Dutch institute. It is linked through UNC faculty, not classified as UNC-owned."
-      ]
+      ],
+      "description_en": "Connects academic and industry research on consumer goods, brand growth, and household-panel data. An independent institute linked through participating faculty."
     },
     {
       "id": "88aef7d5-38d6-53d4-90b8-0873c7712708",
@@ -4611,7 +4639,8 @@
       ],
       "notes": [
         "Paper authors and advisory-section mentions are not automatically included as core team."
-      ]
+      ],
+      "description_en": "Studies competition, platforms, and policy in digital markets through collaboration across business and related disciplines."
     },
     {
       "id": "a4ebe4a4-850f-5ca3-a10e-c906e456351d",
@@ -4687,7 +4716,8 @@
       "review_queries": [
         "\"Institute for Outlier Research in Business\" USC Marshall faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports novel and exploratory business research through research funding, visiting fellows, and academic conferences."
     },
     {
       "id": "ed52a288-be99-5a39-aa05-66c20d534414",
@@ -4765,7 +4795,8 @@
       ],
       "notes": [
         "Institute About page names Michelle Champlin Bergner; official Nicole Newton faculty page names Nicole as director. Succession dates not resolved; do not select one automatically."
-      ]
+      ],
+      "description_en": "Connects marketing researchers and practitioners to share research insights and develop academic–industry dialogue."
     },
     {
       "id": "598ca42c-4c66-50fe-987f-f5fd5fbd96d2",
@@ -4842,7 +4873,8 @@
       "review_queries": [
         "\"Center for Analytics and Business Insights\" Washington University Olin faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports research and applied collaboration in artificial intelligence, analytics, and business decision-making."
     },
     {
       "id": "92990f91-fc96-577b-bc5d-d53e1dd27b6e",
@@ -4879,7 +4911,8 @@
       ],
       "notes": [
         "Official center overview and educational/research support pages found; no current named faculty leadership verified in this supplementary search."
-      ]
+      ],
+      "description_en": "Supports research in marketing science, new product development, and the management of established products."
     },
     {
       "id": "ef185d66-7141-533e-ab86-bba3a90976d2",
@@ -4958,7 +4991,8 @@
       "notes": [
         "Faculty affiliates are paginated. Only the directly verified page-1 match is linked; authors in thought-leadership papers are not treated as affiliates.",
         "The affiliate list is paginated; the complete affiliate roster has not been enumerated."
-      ]
+      ],
+      "description_en": "Studies the business applications of AI and their effects on customers, organizations, and society."
     },
     {
       "id": "3078efd9-26c7-5875-9cdb-fc55e9eecb64",
@@ -5128,7 +5162,8 @@
       "review_queries": [
         "\"Center for Excellence in Service\" Maryland Smith faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies service marketing, customer relationships, digital services, and practices that improve service quality."
     },
     {
       "id": "dbf9d010-b24c-5faa-a9dc-c876913f3de8",
@@ -5434,7 +5469,8 @@
       "review_queries": [
         "\"Center for Behavioral Economics, Experiments and Public Policy\" Purdue faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports research in behavioral economics, experiments, and public policy."
     },
     {
       "id": "e61881a5-1517-527a-97b1-9ab0a28b1669",
@@ -5487,7 +5523,8 @@
       "review_queries": [
         "\"Krenicki Center for Business Analytics & Machine Learning\" Purdue faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects researchers, students, and industry partners around business analytics, machine learning, and applied projects."
     },
     {
       "id": "908aef3d-2503-5de3-950d-9c4e3d85e264",
@@ -5524,7 +5561,8 @@
       ],
       "notes": [
         "Official parent center describes faculty collaboration and lists research labs. A full named parent-center faculty roster was not established."
-      ]
+      ],
+      "description_en": "Connects industry partners with faculty research and specialist labs in experimentation, decision-making, and analytics."
     },
     {
       "id": "c2d42a11-4402-5396-9a4d-8e6005e0c929",
@@ -5579,7 +5617,8 @@
       ],
       "notes": [
         "Search results were absent or unrelated. Official HTML was directly re-fetched and the explicitly labeled Lab Director was verified."
-      ]
+      ],
+      "description_en": "Studies forecasting methods and the evaluation of predictive models."
     },
     {
       "id": "bfdfdbb4-7154-5fd7-8e1e-b26658405c40",
@@ -5636,7 +5675,8 @@
       ],
       "notes": [
         "Search results were absent or unrelated. Official HTML was directly re-fetched and the explicitly labeled Lab Director was verified."
-      ]
+      ],
+      "description_en": "Studies platform design, consumer attention, and advertising effects using field experiments, econometrics, theory, and machine learning."
     },
     {
       "id": "16f71e77-3e96-53e7-825f-2acca3308827",
@@ -5691,7 +5731,8 @@
       ],
       "notes": [
         "Search results were absent or unrelated. Official HTML was directly re-fetched and the explicitly labeled Lab Director was verified."
-      ]
+      ],
+      "description_en": "Studies pricing, demand, promotions, and revenue management using field experiments, structural models, and algorithmic analysis."
     },
     {
       "id": "5fd2d424-a519-5297-90f6-38a24ce83a4e",
@@ -5861,7 +5902,8 @@
       "review_queries": [
         "\"Institute for the Study of Business Markets\" Penn State faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports business-to-business marketing research, academic–industry collaboration, and research development."
     },
     {
       "id": "02329934-95d7-549b-97a0-f1475e4a8c1d",
@@ -5914,7 +5956,8 @@
       "review_queries": [
         "\"Business Analytics & Artificial Intelligence Center\" Florida Warrington faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports research and resources for business analytics, artificial intelligence, and their applications in business."
     },
     {
       "id": "fa4989cf-088f-562a-8b88-2edd58a699a7",
@@ -5973,7 +6016,8 @@
       "review_queries": [
         "\"Nationwide Center for Advanced Customer Insights\" Ohio State faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects university researchers and industry partners to study customer insights, marketing outcomes, satisfaction, and predictive models."
     },
     {
       "id": "c4f5115b-300e-526a-959f-59dac4014e04",
@@ -6061,7 +6105,8 @@
       "review_queries": [
         "\"INSITE: Center for Business Intelligence and Analytics\" Arizona Eller faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Studies business intelligence and analytics, including the use of organizational and unstructured data."
     },
     {
       "id": "50653e9f-c8c5-5517-a0c0-af3b19b9a313",
@@ -6386,7 +6431,8 @@
       "review_queries": [
         "\"Digital Business Institute\" Boston University faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Connects faculty and industry research on digital business, platforms, artificial intelligence, and their effects on people and organizations."
     },
     {
       "id": "641a7160-35df-5731-8ea5-069455e3aa2f",
@@ -6598,7 +6644,8 @@
       "notes": [
         "BU DBI links to truthmarket.com and the site describes BU support. Treat institutional backing as stated, not independent administrative verification.",
         "BU DBI research overview independently names Marshall Van Alstyne, Nina Mazar and Swapneel Mehta. The lab site lists six PIs with institutional emails; outside PIs are not reassigned to BU."
-      ]
+      ],
+      "description_en": "Studies how marketplace rules, advertising claims, and trust mechanisms affect buyers and sellers, including markets with AI agents."
     },
     {
       "id": "498543f7-b05e-5ab2-b0a4-369b512646ba",
@@ -6721,11 +6768,12 @@
       "review_queries": [
         "\"Ravi K. Mehrotra Institute for Business, Markets, and Society\" Boston University faculty director team"
       ],
-      "notes": []
+      "notes": [],
+      "description_en": "Supports interdisciplinary research on the relationships among business, markets, and society."
     }
   ],
   "frontend_handoff": {
-    "implemented": false,
+    "implemented": true,
     "section_label": "Faculty in the directory",
     "current_selector": "people with faculty_id and at least one relationship.status=current",
     "historical_selector": "Show sourced historical relationships separately from current relationships.",
@@ -6737,6 +6785,8 @@
       "organization_type",
       "research_focus_ko",
       "official_site_url"
-    ]
+    ],
+    "route": "/labs",
+    "api": "/api/labs"
   }
 }
