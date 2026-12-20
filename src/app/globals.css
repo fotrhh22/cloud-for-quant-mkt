@@ -157,3 +157,7 @@ html{scrollbar-gutter:stable}
 /* Independent profile loading; bounded research pagination inside the scroll box. */
 .research-load-more{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid var(--border);font-size:12px}
 .bio-section[aria-busy=true]{min-height:120px}
+
+/* Let a new question scroll above the welcome text, even for short replies. */
+.agent-page .chat-content{display:flow-root}
+.agent-page .chat-scroll-space{height:0;pointer-events:none}

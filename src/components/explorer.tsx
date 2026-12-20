@@ -125,6 +125,8 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);const [chatStatus,setChatStatus]=useState('');
   const [mobileFilters,setMobileFilters]=useState(false); const [ready,setReady]=useState(false);
   const chatRequest=useRef<AbortController|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
+  const chatViewport=useRef<HTMLDivElement>(null),chatContent=useRef<HTMLDivElement>(null),chatSpacer=useRef<HTMLDivElement>(null);
+  const latestQuestionId=messages.filter(m=>m.role==='user').at(-1)?.id;
 
   useEffect(()=>{
     function readLocation(){
@@ -155,6 +157,30 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
     field.style.overflowY=contentHeight>limit?'auto':'hidden';
   },[chatInput,nav.mode,nav.facultyId]);
   useEffect(()=>{if(ready)window.scrollTo({top:0,left:0,behavior:'instant'});},[nav.mode,nav.universityId,nav.facultyId,ready]);
+  useEffect(()=>{
+    if(nav.mode!=='agent'||nav.facultyId)return;
+    if(!latestQuestionId){chatViewport.current?.scrollTo({top:0,behavior:'auto'});return;}
+    const viewport=chatViewport.current,content=chatContent.current,spacer=chatSpacer.current;
+    const question=viewport?.querySelector<HTMLElement>('[data-latest-question="true"]');
+    if(!viewport||!content||!spacer||!question)return;
+    // Reserve only the space needed to align a short new turn at the top.
+    // Shrink this space as the response grows, without scrolling on each token.
+    function sizeSpace(){
+      const style=getComputedStyle(viewport!);
+      const available=viewport!.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+      const turnHeight=content!.getBoundingClientRect().bottom-question!.getBoundingClientRect().top;
+      spacer!.style.height=`${Math.max(0,available-turnHeight)}px`;
+    }
+    sizeSpace();
+    const observer=new ResizeObserver(sizeSpace);observer.observe(viewport);observer.observe(content);
+    const frame=requestAnimationFrame(()=>{
+      sizeSpace();
+      const top=viewport.scrollTop+question.getBoundingClientRect().top-viewport.getBoundingClientRect().top-viewport.clientTop-parseFloat(getComputedStyle(viewport).paddingTop);
+      viewport.scrollTo({top:Math.max(0,top),behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    });
+    return()=>{cancelAnimationFrame(frame);observer.disconnect();};
+  },[latestQuestionId,nav.mode,nav.facultyId]);
+
 
   function viewUrl(next:Nav){
     const params=new URLSearchParams();if(next.mode==='keyword')params.set('mode','keyword');if((next.mode==='research'||next.mode==='agent')&&next.facultyId)params.set('mode',next.mode);if(next.universityId&&(next.mode==='university'||next.mode==='keyword'))params.set('university',next.universityId);
@@ -229,7 +255,7 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
   const agentView = <section className="agent-page" aria-label="Research Copilot"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>Research Copilot</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">{connection.mode==='default'?'Gemini':'Your API key'}</span></div>
-        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>
+        <div ref={chatViewport} className="chat-messages" role="log" aria-label="Conversation" aria-live="polite"><div ref={chatContent} className="chat-content">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`} data-latest-question={m.id===latestQuestionId?'true':undefined}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>{latestQuestionId&&<div ref={chatSpacer} className="chat-scroll-space" aria-hidden="true"/>}</div>
         <div className="chat-compose"><p><BookOpen size={12}/>Answers use collected Bio, papers, abstracts, and keywords</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={1} placeholder="Ask about faculty, research interests, or a paper…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><div className="chat-compose-actions"><AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></div></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
       </section>;
 
