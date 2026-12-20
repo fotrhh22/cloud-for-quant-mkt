@@ -97,7 +97,7 @@ html{scrollbar-gutter:stable}
 @media(max-width:640px){.journal-inner-filters{grid-template-columns:1fr 1fr}.journal-inner-filters>label:last-of-type{grid-column:auto}.research-keyword-filter{grid-column:1/-1}.research-keyword-menu{min-width:0}}
 
 /* A dedicated agent workspace replaces the floating assistant. */
-.agent-page{width:100%;max-width:800px;min-width:0;height:calc(100dvh - 137px);min-height:440px;margin:0 auto;display:flex;flex-direction:column}.agent-page .chat-header{padding:0 0 24px;align-items:flex-start;border-bottom:1px solid var(--border);gap:16px}.agent-page .chat-header>div{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}.agent-icon{display:flex;color:var(--navy)}.agent-page .chat-header p{grid-column:1/-1;font-size:13px;color:#7c899a;margin:10px 0 0}.agent-preview{font-size:10px;padding:5px 8px;background:#f0f3f8;border-radius:4px;color:#657790;white-space:nowrap;margin-top:5px}.agent-page .chat-messages{padding:28px 4px 20px;scrollbar-width:thin}.agent-page .chat-message>p{font-size:15px;line-height:1.8}.agent-page .message-label{font-size:11px}.agent-page .chat-message.user{margin-left:15%;padding:14px 18px}.agent-page .chat-suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:28px}.agent-page .chat-suggestions>span{grid-column:1/-1}.agent-page .chat-suggestions button{font-size:13px;padding:14px;align-items:flex-start}.agent-page .chat-suggestions button svg{flex-shrink:0;margin-top:4px}.agent-page .chat-compose{padding:15px 0 20px;background:#fff}.agent-page .chat-compose>p{font-size:11px;line-height:1.5}.agent-page .chat-compose form{padding:12px;border-radius:7px}.agent-page .chat-compose textarea{font-size:15px}.agent-page .chat-bottom{font-size:11px}.agent-page .chat-bottom button{font-size:12px}.agent-page .chat-result{max-width:520px}.mode-switch button{white-space:nowrap}
+.agent-page{width:100%;max-width:800px;min-width:0;height:calc(100dvh - 137px);min-height:440px;margin:0 auto;display:flex;flex-direction:column}.agent-page .chat-header{padding:0 0 24px;align-items:flex-start;border-bottom:1px solid var(--border);gap:16px}.agent-page .chat-header>div{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}.agent-icon{display:flex;color:var(--navy)}.agent-page h1{font-size:28px;line-height:1.3;letter-spacing:-.8px}.agent-page .chat-header p{grid-column:1/-1;font-size:13px;color:#7c899a;margin:10px 0 0}.agent-preview{font-size:10px;padding:5px 8px;background:#f0f3f8;border-radius:4px;color:#657790;white-space:nowrap;margin-top:5px}.agent-page .chat-messages{padding:28px 4px 20px;scrollbar-width:thin}.agent-page .chat-message>p{font-size:15px;line-height:1.8}.agent-page .message-label{font-size:11px}.agent-page .chat-message.user{margin-left:15%;padding:14px 18px}.agent-page .chat-suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:28px}.agent-page .chat-suggestions>span{grid-column:1/-1}.agent-page .chat-suggestions button{font-size:13px;padding:14px;align-items:flex-start}.agent-page .chat-suggestions button svg{flex-shrink:0;margin-top:4px}.agent-page .chat-compose{padding:15px 0 20px;background:#fff}.agent-page .chat-compose>p{font-size:11px;line-height:1.5}.agent-page .chat-compose form{padding:12px;border-radius:7px}.agent-page .chat-compose textarea{font-size:15px;min-height:26px;max-height:112px;padding:0}.agent-page .chat-bottom{font-size:11px}.agent-page .chat-bottom button{font-size:12px}.agent-page .chat-result{max-width:520px}.mode-switch button{white-space:nowrap}
 
 /* Compact mobile navigation and browsing; keep the results close to search. */
 @media(max-width:640px){
@@ -105,7 +105,7 @@ html{scrollbar-gutter:stable}
  .faculty-browse-tabs{gap:24px;margin:0 0 20px}.faculty-browse-tabs button{font-size:12px;padding-bottom:11px;min-height:34px}.desktop-browse-label{display:none}.page-heading{margin-bottom:17px}.page-heading .eyebrow{display:none}.page-heading h1{font-size:28px;line-height:1.3;letter-spacing:-.6px}.page-heading>p{display:none}
  .university-search-row{margin-bottom:15px;gap:10px}.search-field{height:44px}.search-field input,.library-search input{font-size:16px}.scope-label{font-size:11px}.university-grid{gap:9px}.university-card{min-height:86px;padding:14px 12px;gap:14px}.university-card .university-logo.real-logo{width:100px;height:48px}.university-card>div{min-width:0;padding-right:12px;flex:1}.university-card h2{font-size:14px;line-height:1.4;letter-spacing:-.15px}.university-card p{font-size:11px;line-height:1.4;margin-top:4px}.university-enter{right:8px;bottom:auto;top:calc(50% - 8px);width:14px;height:14px}.page-footer{padding:24px 0;font-size:10px;line-height:1.5}
  .faculty-card{min-height:120px;padding:17px 14px;gap:15px}.faculty-card .portrait{width:64px!important;height:64px!important}.faculty-card h3{font-size:19px}.faculty-card .card-availability{display:none}.faculty-card .card-rank{font-size:12px}.faculty-card .card-university{font-size:11px}.search-toolbar .search-field input{font-size:16px}.library-filters select{font-size:16px}.research-keyword-menu>input{font-size:16px}.journal-card{min-height:98px;padding:16px;gap:15px}.journal-card h2{font-size:14px;margin-bottom:6px}.journal-card p{font-size:11px}.journal-mark{width:44px;height:44px}.library-scope{margin-bottom:18px}
- .agent-page{height:calc(100dvh - 118px);min-height:360px}.agent-page .chat-header{padding-bottom:16px;gap:10px}.agent-page .chat-header p{font-size:12px;line-height:1.6;margin-top:7px}.agent-preview{font-size:9px;padding:4px 6px}.agent-page .chat-messages{padding:20px 0 10px}.agent-page .chat-message>p{font-size:14px}.agent-page .chat-message.user{margin-left:7%;padding:12px}.agent-page .chat-suggestions{grid-template-columns:1fr;gap:8px;margin-top:20px}.agent-page .chat-suggestions button{font-size:13px;padding:11px 12px}.agent-page .chat-compose{padding:12px 0 max(12px,env(safe-area-inset-bottom))}.agent-page .chat-compose textarea{font-size:16px}.agent-page .chat-compose>p{font-size:10px;margin-bottom:8px}.agent-page .chat-bottom{font-size:9px}.agent-page .chat-bottom button{font-size:11px}
+ .agent-page{height:calc(100dvh - 118px);min-height:360px}.agent-page .chat-header{padding-bottom:16px;gap:10px}.agent-page h1{font-size:25px}.agent-page .chat-header p{font-size:12px;line-height:1.6;margin-top:7px}.agent-preview{font-size:9px;padding:4px 6px}.agent-page .chat-messages{padding:20px 0 10px}.agent-page .chat-message>p{font-size:14px}.agent-page .chat-message.user{margin-left:7%;padding:12px}.agent-page .chat-suggestions{grid-template-columns:1fr;gap:8px;margin-top:20px}.agent-page .chat-suggestions button{font-size:13px;padding:11px 12px}.agent-page .chat-compose{padding:12px 0 max(12px,env(safe-area-inset-bottom))}.agent-page .chat-compose textarea{font-size:16px}.agent-page .chat-compose>p{font-size:10px;margin-bottom:8px}.agent-page .chat-bottom{font-size:9px}.agent-page .chat-bottom button{font-size:11px}
 }
 
 .agent-connection{border-bottom:1px solid var(--border);font-size:12px;flex-shrink:0}.agent-connection>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;cursor:pointer;list-style:none;color:#35547d}.agent-connection>summary>span:last-child{color:#78869a;font-size:11px}.agent-connection-body{padding:0 0 14px}.agent-connection-modes{display:flex;gap:8px;margin-bottom:12px}.agent-connection-modes>button{border:1px solid #dbe3ed;border-radius:4px;padding:9px 12px;font-size:12px;color:#65758c}.agent-connection-modes>button[aria-pressed=true]{border-color:#345580;background:#eef3fa;color:#234676}.agent-connection p{font-size:11px;line-height:1.7;color:#7c899a;margin:9px 0 0}.agent-provider-fields{display:grid;grid-template-columns:1fr 2fr;gap:10px}.agent-connection label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#6e7e93}.agent-connection input,.agent-connection select{border:1px solid #d7e0eb;border-radius:4px;min-width:0;padding:9px;font-size:13px;color:#34465c;background:#fff}.agent-key-label{margin-top:10px}.agent-key-label>div{display:flex;gap:7px;align-items:center}.agent-key-label input{flex:1;min-width:0}.agent-key-label button{font-size:11px;color:#456489;padding:7px}.chat-paper-sources{display:flex;flex-direction:column;gap:8px;margin:14px 0}.chat-paper-sources a{font-size:12px;line-height:1.6;color:#284e80;overflow-wrap:anywhere}.chat-paper-sources svg{display:inline;vertical-align:middle;margin-left:5px}.agent-page .chat-header{flex-shrink:0}.agent-page .chat-messages{min-height:100px}.agent-page .chat-compose{flex-shrink:0}.agent-page button:disabled{cursor:default;opacity:.6}
@@ -157,42 +157,3 @@ html{scrollbar-gutter:stable}
 /* Independent profile loading; bounded research pagination inside the scroll box. */
 .research-load-more{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid var(--border);font-size:12px}
 .bio-section[aria-busy=true]{min-height:120px}
-
-/* Keep the Copilot transcript in the remaining viewport below the site header. */
-.copilot-shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-.copilot-shell>.site-header{flex-shrink:0}
-.copilot-shell>.app-layout{flex:1;min-height:0;width:100%;margin:0 auto;display:flex}
-.copilot-shell .main-content{flex:1;min-width:0;min-height:0;padding-bottom:0}
-.copilot-shell .agent-page{flex:1;height:auto;min-height:0;max-width:1040px}
-.copilot-shell .chat-header{padding:0;align-items:center;gap:16px;border-bottom:0;margin-bottom:18px}
-.copilot-shell .chat-header>div{display:block;min-width:0}
-.copilot-shell .chat-clear{font-size:12px;color:#71819a;padding:6px 0 6px 10px;white-space:nowrap}
-.copilot-shell .chat-messages{min-height:0;padding:18px 4px 12px;scroll-padding-block:16px}
-.copilot-shell .chat-message.user{margin-left:8%;padding:12px 16px}
-.copilot-shell .chat-suggestions{margin-top:12px;gap:8px}
-.copilot-shell .chat-suggestions button{padding:10px 12px}
-.copilot-shell .chat-compose{padding:10px 0 max(12px,env(safe-area-inset-bottom))}
-.copilot-shell .chat-compose form{padding:10px 12px;gap:6px}
-.copilot-shell .chat-compose textarea{min-height:26px;max-height:112px;padding:0;line-height:1.6}
-@media(max-width:640px){
- .copilot-shell .chat-header{margin-bottom:17px}
- .copilot-shell .chat-clear{font-size:11px}
- .copilot-shell .chat-messages{padding:14px 0 10px}
- .copilot-shell .chat-message.user{margin-left:4%;padding:10px 12px}
- .copilot-shell .chat-suggestions{gap:6px}
- .copilot-shell .chat-suggestions button{padding:9px 10px;font-size:12px}
- .copilot-shell .chat-compose{padding-top:8px}
- .copilot-shell .chat-compose form{padding:8px 10px}
-}
-
-/* The empty Copilot view follows the same heading/input rhythm as Research. */
-.copilot-shell .chat-empty .chat-compose{border-top:0;padding-top:0;padding-bottom:0}
-.copilot-shell .chat-empty .chat-compose-actions .agent-connection-body{top:calc(100% + 10px);bottom:auto;max-height:min(480px,50dvh)}
-.copilot-shell .chat-empty .chat-messages{display:none}
-.copilot-shell .chat-empty .chat-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
-.copilot-shell .chat-empty .chat-suggestions button{flex:0 1 auto;padding:8px 11px;font-size:12px;border-radius:4px;line-height:1.5}
-.copilot-shell .chat-empty .chat-suggestions button svg{display:none}
-@media(max-width:640px){
- .copilot-shell .chat-empty .chat-suggestions{gap:6px;margin-top:10px}
- .copilot-shell .chat-empty .chat-suggestions button{font-size:11px;padding:7px 9px}
-}

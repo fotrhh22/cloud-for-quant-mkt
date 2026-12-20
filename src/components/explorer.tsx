@@ -11,11 +11,12 @@ import { chatConversation } from '@/lib/chat-history';
 import { readSse } from '@/lib/chat-events';
 import { familyModel } from '@/lib/chat-model-families';
 import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
-import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
+import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { rankOptions, emptyFilters, normalize, createDirectoryTools, type Faculty, type Filters, type ChatMessage, type University, type DirectoryData, type FacultyBio, type FacultyProfile, type FacultyResearchPage } from '@/lib/data';
 
 type Nav = { mode: 'university'|'keyword'|'research'|'agent'; universityId: string|null; facultyId: string|null };
 const initialNav:Nav={mode:'university',universityId:null,facultyId:null};
+const initialMessage:ChatMessage={id:'welcome',role:'assistant',text:'Describe your research interests, ask about a professor, or find related papers. Answers use the biographies and research collected across all universities.'};
 
 type LogoLayout={viewBox:string;imageWidth:number;imageHeight:number;widthPercent:number;heightPercent:number;sha256:string};
 function Logo({university,small=false}:{university:University;small?:boolean}) {
@@ -118,7 +119,7 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   const {faculty,scopeFaculty,scopeLoading,scopeError,cardError,loadCards,retry:retryDirectory}=useFacultyDirectory(initialFaculty,nav,globalFilters);
   const {universityFor}=useMemo(()=>createDirectoryTools(universities,faculty),[universities,faculty]);
   const {filterFaculty}=useMemo(()=>createDirectoryTools(universities,scopeFaculty),[universities,scopeFaculty]);
-  const [messages,setMessages]=useState<ChatMessage[]>([]);
+  const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
   const [connection,setConnection]=useState<AgentConnection>(defaultAgentConnection);
   const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState('gemini-3.8-flash');
   const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);const [chatStatus,setChatStatus]=useState('');
@@ -227,15 +228,12 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
-  const isCopilot=nav.mode==='agent'&&!nav.facultyId;
-  const agentView = <section className={`agent-page ${messages.length===0?'chat-empty':''}`} aria-labelledby="copilot-title">
-        <div className="page-heading chat-header"><div><h1 id="copilot-title">Research Copilot</h1></div>{messages.length>0&&<button className="chat-clear" onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setChatStatus('');setMessages([]);}}>Clear chat</button>}</div>
-        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>
-        <div className="chat-compose"><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={1} placeholder="Ask about faculty, research interests, or a paper…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><div className="chat-compose-actions"><AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></div></form></div>
-        {messages.length===0&&<div className="chat-suggestions">{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}
+  const agentView = <section className="agent-page" aria-label="Research Copilot"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>Research Copilot</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">{connection.mode==='default'?'Gemini':'Your API key'}</span></div>
+        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>
+        <div className="chat-compose"><p><BookOpen size={12}/>Answers use collected Bio, papers, abstracts, and keywords</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={1} placeholder="Ask about faculty, research interests, or a paper…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><div className="chat-compose-actions"><AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></div></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
       </section>;
 
-  return <div className={isCopilot?'copilot-shell':undefined}>
+  return <>
     <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>navigate(initialNav,emptyFilters)} aria-label="Quant Marketing Cloud home"><span className="brand-name">Quant Marketing</span><span className="brand-cloud">Cloud</span></button><div className="history-controls" aria-label="Page navigation"><button className="icon-button" aria-label="Go back" title="Go back" disabled={historyCursor===0} onClick={()=>history.back()}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Go forward" title="Go forward" disabled={historyCursor>=historyLimit.current} onClick={()=>history.forward()}><ChevronRight size={18}/></button></div><nav className="mode-switch" aria-label="Main navigation"><button className={(nav.mode==='university'||nav.mode==='keyword')||selectedFaculty?'active':''} aria-pressed={(nav.mode==='university'||nav.mode==='keyword')||!!selectedFaculty} onClick={()=>navigate(initialNav)}>Faculty</button><button className={nav.mode==='research'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='research'&&!selectedFaculty} onPointerEnter={()=>preloadPublicData('/api/research/options')} onFocus={()=>preloadPublicData('/api/research/options')} onClick={()=>navigate({mode:'research',universityId:null,facultyId:null})}>Research</button><button className={nav.mode==='agent'&&!selectedFaculty?'active':''} aria-pressed={nav.mode==='agent'&&!selectedFaculty} onClick={()=>navigate({mode:'agent',universityId:null,facultyId:null})}>Research Copilot</button></nav></div></header>
     <div className="app-layout">
       <main id="main-content" className="main-content">
@@ -262,7 +260,7 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
 
     </div>
 
-  </div>;
+  </>;
 }
 
 function Empty({title,text,onReset}:{title:string;text:string;onReset:()=>void}) {return <div className="empty-state"><Search size={30}/><h2>{title}</h2><p>{text}</p><button className="secondary-button" onClick={onReset}>Reset search</button></div>;}
