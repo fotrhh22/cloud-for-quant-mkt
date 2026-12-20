@@ -1,5 +1,7 @@
 import { tool } from 'ai';
 import { z } from 'zod';
+import { chatFailure, type ChatDiagnostics } from './chat-diagnostics';
+import type { ChatError } from './chat-provider';
 import { chatRepository, recentDateRange, todayKst, validDate, type ChatRepository, type ContextFaculty, type ContextPaper } from './chat-context';
 
 const queryList=z.array(z.string().min(1).max(120)).max(6);
@@ -42,17 +44,16 @@ export class EvidenceStore{
   return{text:text.replace(/\[(P\d+)\]/g,(match,ref)=>this.papers.has(ref)?match:'').slice(0,18000),facultyIds:[...facultyIds].filter(id=>this.faculty.has(id)),papers:selected.filter(p=>{try{const u=new URL(p.url);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}).map(p=>({id:p.id,ref:p.ref,title:p.title,url:p.url}))};
  }
 }
-export function createAgentTools({question,store,signal,repository=chatRepository,onTool=()=>{}}:{question:string;store:EvidenceStore;signal?:AbortSignal;repository?:ChatRepository;onTool?:(name:ToolName)=>void}){
- let calls=0;let outputChars=0;
+export function createAgentTools({question,store,signal,repository=chatRepository,onTool=()=>{},diagnostics}:{question:string;store:EvidenceStore;signal?:AbortSignal;repository?:ChatRepository;onTool?:(name:ToolName)=>void;diagnostics?:ChatDiagnostics}){
+ let calls=0;let outputChars=0;let successes=0;const failures:ChatError[]=[];
  const window=recentDateRange(question);const memo=new Map<string,unknown>();
- async function run(name:ToolName,input:Record<string,unknown>,toolSignal?:AbortSignal){
+ async function execute(name:ToolName,input:Record<string,unknown>,toolSignal?:AbortSignal){
   const activeSignal=signal&&toolSignal?AbortSignal.any([signal,toolSignal]):signal??toolSignal;
   const remember=<T extends {faculty?:ContextFaculty[];papers?:ContextPaper[]}>(result:T)=>{activeSignal?.throwIfAborted();return store.register(result);};
   activeSignal?.throwIfAborted();if(!Object.hasOwn(toolDescriptions,name))return{error:'unknown_tool'};if(calls>=8)return{error:'tool_budget_reached',guidance:'Use the evidence already returned and state any remaining uncertainty.'};calls++;onTool(name);
   if(outputChars>=80000)return{error:'evidence_budget_reached',guidance:'Answer from the evidence already retrieved.'};
   const key=name+JSON.stringify(input);if(memo.has(key))return memo.get(key);
   let result;
-  try{
    if(name==='search_research'){
     const a=agentToolSchemas.search_research.parse(input);
     if((a.from_date&&!validDate(a.from_date))||(a.to_date&&!validDate(a.to_date)))return{error:'invalid_date',guidance:'Use valid ISO dates.'};
@@ -64,8 +65,24 @@ export function createAgentTools({question,store,signal,repository=chatRepositor
    else if(name==='get_research')result=remember(await repository.getResearch(store.resolvePaper(agentToolSchemas.get_research.parse(input).research_id),activeSignal));
    else if(name==='get_faculty')result=remember(await repository.getFaculty(agentToolSchemas.get_faculty.parse(input).faculty_id,activeSignal));
    else result=await repository.getDirectoryStats(activeSignal);
-  }catch{activeSignal?.throwIfAborted();return{error:'lookup_failed',guidance:'The lookup could not complete. Try another valid lookup or state that the requested evidence could not be verified.'};}
   activeSignal?.throwIfAborted();outputChars+=JSON.stringify(result).length;memo.set(key,result);return result;
+ }
+ async function run(name:ToolName,input:Record<string,unknown>,toolSignal?:AbortSignal){
+  if(!Object.hasOwn(toolDescriptions,name))return execute(name,input,toolSignal);
+  const token=diagnostics?.startTool(name);
+  try{
+   const result=await execute(name,input,toolSignal);
+   const rejected=Boolean(result&&typeof result==='object'&&'error' in result);
+   if(!rejected)successes++;
+   if(token!==undefined)diagnostics?.endTool(token,rejected?'rejected':'success');
+   return result;
+  }catch(error){
+   if(error instanceof z.ZodError){if(token!==undefined)diagnostics?.endTool(token,'rejected');return{error:'invalid_tool_input',guidance:'Use valid tool arguments.'};}
+   const failure=chatFailure(error,{stage:'search',signal});failures.push(failure);
+   if(token!==undefined)diagnostics?.endTool(token,'error',failure);
+   if(signal?.aborted||(toolSignal?.aborted&&toolSignal.reason?.name==='AbortError'))throw error;
+   return{error:failure.details.code,guidance:'The database lookup failed, not a zero-match result. Retry another lookup if useful; otherwise explain that the evidence could not be retrieved.'};
+  }
  }
  const tools={
   search_research:tool({description:toolDescriptions.search_research,inputSchema:agentToolSchemas.search_research,execute:(input,{abortSignal})=>run('search_research',input,abortSignal)}),
@@ -74,5 +91,5 @@ export function createAgentTools({question,store,signal,repository=chatRepositor
   get_faculty:tool({description:toolDescriptions.get_faculty,inputSchema:agentToolSchemas.get_faculty,execute:(input,{abortSignal})=>run('get_faculty',input,abortSignal)}),
   get_directory_stats:tool({description:toolDescriptions.get_directory_stats,inputSchema:agentToolSchemas.get_directory_stats,execute:(input,{abortSignal})=>run('get_directory_stats',input,abortSignal)}),
  };
- return{tools,store,run,calls:()=>calls,outputChars:()=>outputChars};
+ return{tools,store,run,calls:()=>calls,outputChars:()=>outputChars,successes:()=>successes,failureCount:()=>failures.length,lastFailure:()=>failures.at(-1)};
 }

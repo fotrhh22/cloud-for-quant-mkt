@@ -8,7 +8,7 @@ import dynamic from 'next/dynamic';
 const ResearchBrowser=dynamic(()=>import('./research-browser'),{loading:()=> <p role="status">Loading research…</p>});
 const ChatMarkdown=dynamic(()=>import('./chat-markdown'),{loading:()=> <p role="status">Loading answer…</p>});
 import { chatConversation } from '@/lib/chat-history';
-import { readSse } from '@/lib/chat-events';
+import { readSse, ChatConnectionError } from '@/lib/chat-events';
 import { familyModel } from '@/lib/chat-model-families';
 import AgentConnectionSettings,{defaultAgentConnection,type AgentConnection} from './agent-connection';
 import { Search, X, ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Send, ExternalLink, SlidersHorizontal, Sparkles, BookOpen, Check, RotateCcw } from 'lucide-react';
@@ -223,8 +223,10 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
     const next=[...messages,{id:crypto.randomUUID(),role:'user' as const,text}];
     setMessages(next);setChatInput('');setPending(true);setChatStatus('Understanding your question…');
     const controller=new AbortController();chatRequest.current=controller;const answerId=crypto.randomUUID();
+    const requestStarted=performance.now();let serverRequestId:string|null=null;
     try{
-      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.availableModels?.find(model=>familyModel(model.name)===connection.model)?.id??connection.model,apiKey:connection.apiKey}:{}),messages:chatConversation(next)})});
+      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({mode:connection.mode,...(connection.mode==='custom'?{provider:connection.provider,model:connection.availableModels?.find(model=>familyModel(model.name)===connection.model)?.id??connection.model,apiKey:connection.apiKey}:{}),messages:chatConversation(next)})}).catch(()=>{throw new ChatConnectionError('Could not connect to the research assistant. Please try again.');});
+      serverRequestId=response.headers.get('X-Chat-Request-ID');
       if(!response.ok){const data=await response.json();throw new Error(data.error||'Could not get an answer. Please try again.');}
       if(controller.signal.aborted)return;
       if(!response.headers.get('Content-Type')?.includes('text/event-stream')){
@@ -247,9 +249,9 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
          setChatStatus('');if(event.type==='done')finished=true;
         }
        }
-       if(!finished)throw new Error('The answer was interrupted. Please retry.');
+       if(!finished)throw new ChatConnectionError('The connection closed before the answer finished. Please try again.');
       }
-    }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m.map(item=>item.id===answerId?{...item,status:'error' as const}:item),{id:crypto.randomUUID(),role:'assistant',status:'error',text:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
+    }catch(error){if(!controller.signal.aborted)setMessages(m=>[...m.map(item=>item.id===answerId?{...item,status:'error' as const}:item),{id:crypto.randomUUID(),role:'assistant',status:'error',text:error instanceof ChatConnectionError?`${error.message} (Connection, ${Math.round((performance.now()-requestStarted)/1000)}s${serverRequestId?`; reference ${serverRequestId.slice(0,8)}`:''})`:error instanceof Error?error.message:'Could not connect. Please try again.'}]);}
     finally{if(chatRequest.current===controller){chatRequest.current=null;setPending(false);}}
   }
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}

@@ -48,6 +48,12 @@ Secret 값은 대화형 입력창에 넣는다. CLI 배포는 실제 서비스 �
 
 배포 후 `/api/health`와 공개 조회 API를 확인한다. `X-Data-Cache`의 `miss`/`memory`/`edge`, `Server-Timing`으로 데이터 처리 시간을 구분한다. 캐시 정책·측정 한계는 [성능 보고서](PERFORMANCE_REFACTOR.md)를 따른다. 코드 빌드 통과가 Workers CPU 한도나 외부 API 무료 사용을 보장하지는 않는다.
 
+### Research Copilot 실패 로그
+
+`wrangler.jsonc`에 `observability.enabled: true`를 설정했다. 이 설정을 포함한 새 Worker가 배포된 뒤 Cloudflare **Workers & Pages → quant-marketing-cloud → Observability**에서 `chat_diagnostic` 또는 화면 오류의 reference ID를 검색한다. 저장 로그는 수집 지연이 있을 수 있다. [Cloudflare 공식 Workers Logs 안내](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+
+먼저 `event: request_failed`의 `category`, `code`, `stage`, `elapsed_ms`, `stage_ms`를 확인한다. 같은 `request_id`의 `provider_attempt`를 보면 503 재시도 여부·각 시도 시간, `tool_end`를 보면 DB 검색 실패·시간 초과·복구를 확인할 수 있다. 성공한 요청 중 일부 검색만 실패한 경우도 `tool_end`에 남는다. 구체적인 필드와 오류 코드는 [Copilot 진단 문서](RESEARCH_COPILOT.md#실패-진단과-시간-로그)를 따른다.
+
 ## 월간 GitHub Actions
 
 | 작업 | 파일 | 일정: Asia/Seoul | 범위 |

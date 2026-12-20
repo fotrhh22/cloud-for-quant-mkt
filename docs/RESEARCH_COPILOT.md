@@ -51,6 +51,32 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 
 Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을 사용하고, 사용자 키는 현재 탭 메모리에만 유지한다. 모델 목록은 키/제공업체를 바꾸거나 새로고침할 때 확인하며, 질문마다 재조회하지 않는다. 키·요청 본문·원문 오류는 로그에 출력하지 않는다. OpenAI 응답 저장은 비활성화한다.
 
+## 실패 진단과 시간 로그
+
+각 채팅 요청은 서버가 생성한 `request_id`로 연결한다. 응답의 `X-Chat-Request-ID`, SSE 오류 객체의 `requestId`, 서버의 `chat_diagnostic` 로그가 같은 ID를 사용한다. 화면 오류에는 실패 단계·전체 경과 초·ID 앞 8자리(reference)를 표시한다. 질문 내용·검색어·도구 인자·API 키·DB 연결 문자열·원문 오류 본문은 로그에 넣지 않는다.
+
+| 기록 | 의미 |
+| --- | --- |
+| `stage` | request, model_discovery, model_wait, model_stream, search, response |
+| `elapsed_ms` | 요청 시작부터의 전체 시간 |
+| `stage_ms` / `step_ms` | 현재 단계 시간 / 해당 모델 step 시작부터의 시간 |
+| `step` / `tool` | 모델 호출 단계 번호 / 실행한 검색·상세 조회 도구 이름 |
+| `attempt`, `attempt_ms`, `http_status`, `retry` | 제공자 HTTP 응답까지의 시도별 시간·상태·재시도 여부 |
+| `category`, `code`, `upstream_status`, `timeout_kind` | 실패 원인 분류·코드·제공자 상태·시간 제한 종류 |
+
+로그 이벤트는 `request_start`, `stage_start`, `provider_attempt`, `tool_start`, `tool_end`, `request_complete`, `request_failed`다. 병렬 검색은 도구별 시간을 따로 기록한다. HTTP 응답을 받기 전에 연결이 실패하면 해당 시도의 `network_error`는 true이고 HTTP 상태는 없다. 성공한 요청의 기존 `chat_timing`에도 같은 ID를 기록한다.
+
+오류 분류:
+
+- 모델: `model_timeout`(first_chunk/step/chunk), `model_server_error`(예: upstream 503), `model_incomplete`, 제공자 권한·할당량 오류.
+- 검색: `search_timeout`, `search_failed`. 실패를 검색 결과 0건으로 취급하지 않는다. 다른 조회로 복구할 수 있지만 성공한 조회가 하나도 없으면 답변을 확정하지 않고 검색 오류를 반환한다.
+- 연결: `client_disconnected`, `connection_interrupted`, `provider_connection_failed`. 클라이언트에서도 SSE가 완료되기 전에 끊기거나 fetch가 실패하면 별도 연결 오류를 표시한다. 서버에 도달하지 않은 접속 실패는 서버 로그와 연결할 ID가 없을 수 있다.
+- 전체 시간 제한: `request_timeout`. 총 180초 제한은 특정 제공자의 장애라고 단정하지 않는다.
+
+제공자의 HTTP 502/503/504 재시도는 기존처럼 최대 2번이며, 키·권한·할당량 오류와 모호한 네트워크 실패를 자동 재시도하지 않는다. 현재 시간 제한 값은 유지했다. 오류 처리 중에는 진행 중인 모델 스트림도 중단해 불필요한 백그라운드 실행을 남기지 않는다.
+
+이 기능은 실패 원인을 확인하기 위한 관측 정보다. 과거에 표시된 오류의 실패 단계는 소급해서 복원할 수 없다.
+
 ## MCP 재사용 범위
 
 `chat-context.ts`는 공통 읽기 저장소이고, `chat-tools.ts`는 도구 설명·입력 스키마·실행 함수·근거 저장소다. 이 층은 향후 MCP 어댑터에서 재사용할 수 있다. 현재 웹은 제공업체의 네이티브 도구 호출을 사용하며, 외부 클라이언트용 MCP 서버 엔드포인트는 아직 공개하지 않는다.
@@ -69,6 +95,6 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 
 ## 검증
 
-`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
+`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 추가로 503 재시도 소진, 모델 timeout 종류, DB 실패·timeout·복구, 연결 취소와 SSE 단절, 단계·시도별 시간 및 로그의 비밀 값 미포함을 모의 검증한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
 
 Bio/논문 생성·갱신은 [데이터 파이프라인](DATA_PIPELINES.md)과 [운영](OPERATIONS.md), 공개 화면 로딩은 [현재 구조](ARCHITECTURE.md)를 따른다.

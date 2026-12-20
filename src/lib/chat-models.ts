@@ -1,3 +1,4 @@
+import { chatFailure } from './chat-diagnostics';
 import { modelFamilies } from './chat-model-families';
 import { ChatError, checkProviderResponse, providerHeaders, requestWithRetry, type Provider } from './chat-provider';
 export type ChatModel={id:string;name:string};
@@ -17,7 +18,7 @@ export async function listChatModels(provider:Provider,apiKey:string,request:typ
   const url=new URL(provider==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models':provider==='claude'?'https://api.anthropic.com/v1/models':'https://api.openai.com/v1/models');
   if(provider==='gemini'){url.searchParams.set('pageSize','100');if(cursor)url.searchParams.set('pageToken',cursor);}
   if(provider==='claude'){url.searchParams.set('limit','100');if(cursor)url.searchParams.set('after_id',cursor);}
-  let response:Response;try{response=await requestWithRetry(url.toString(),{headers,signal:abort,cache:'no-store'},request);}catch{throw new ChatError(504,'Could not load models from this provider. Please retry.');}
+  let response:Response;try{response=await requestWithRetry(url.toString(),{headers,signal:abort,cache:'no-store'},request);}catch(error){throw chatFailure(abort.aborted?abort.reason:error,{stage:'model_discovery',signal});}
   await checkProviderResponse(response,provider);
   const data=await response.json();const rows=provider==='gemini'?data.models:data.data;
   if(!Array.isArray(rows))throw new ChatError(502,'The provider returned an unreadable model list.');
