@@ -157,3 +157,33 @@ html{scrollbar-gutter:stable}
 /* Independent profile loading; bounded research pagination inside the scroll box. */
 .research-load-more{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid var(--border);font-size:12px}
 .bio-section[aria-busy=true]{min-height:120px}
+
+/* Keep the Copilot transcript in the remaining viewport below the site header. */
+.copilot-shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.copilot-shell>.site-header{flex-shrink:0}
+.copilot-shell>.app-layout{flex:1;min-height:0;width:100%;margin:0 auto;display:flex}
+.copilot-shell .main-content{flex:1;min-width:0;min-height:0;padding-top:12px;padding-bottom:0}
+.copilot-shell .agent-page{flex:1;height:auto;min-height:0;max-width:1120px}
+.copilot-shell .chat-header{padding:0 0 10px;align-items:center;gap:12px}
+.copilot-shell .chat-header>div{column-gap:7px}
+.copilot-shell .chat-header h1{font-size:18px;line-height:1.4;letter-spacing:-.3px}
+.copilot-shell .chat-clear{font-size:12px;color:#71819a;padding:6px 0 6px 10px;white-space:nowrap}
+.copilot-shell .chat-messages{min-height:0;padding:18px 4px 12px;scroll-padding-block:16px}
+.copilot-shell .chat-message.user{margin-left:8%;padding:12px 16px}
+.copilot-shell .chat-suggestions{margin-top:12px;gap:8px}
+.copilot-shell .chat-suggestions button{padding:10px 12px}
+.copilot-shell .chat-compose{padding:10px 0 max(12px,env(safe-area-inset-bottom))}
+.copilot-shell .chat-compose form{padding:10px 12px;gap:6px}
+.copilot-shell .chat-compose textarea{min-height:26px;max-height:112px;padding:0;line-height:1.6}
+@media(max-width:640px){
+ .copilot-shell .main-content{padding-top:10px}
+ .copilot-shell .chat-header{padding-bottom:8px}
+ .copilot-shell .chat-header h1{font-size:16px}
+ .copilot-shell .chat-clear{font-size:11px}
+ .copilot-shell .chat-messages{padding:14px 0 10px}
+ .copilot-shell .chat-message.user{margin-left:4%;padding:10px 12px}
+ .copilot-shell .chat-suggestions{gap:6px}
+ .copilot-shell .chat-suggestions button{padding:9px 10px;font-size:12px}
+ .copilot-shell .chat-compose{padding-top:8px}
+ .copilot-shell .chat-compose form{padding:8px 10px}
+}
