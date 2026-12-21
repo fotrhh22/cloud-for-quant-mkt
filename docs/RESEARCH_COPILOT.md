@@ -1,6 +1,6 @@
 # Research Copilot
 
-기준: 2026-12-14. Faculty / Research / Research Copilot 중 Copilot은 전체 등록 대학·교수와 저장 연구물을 대상으로 한다. 현재 보고 있는 대학이나 교수로 범위를 자동 고정하지 않는다.
+Faculty / Research / Research Copilot 중 Copilot은 전체 등록 대학·교수와 저장 연구물을 대상으로 한다. 현재 보고 있는 대학이나 교수로 범위를 자동 고정하지 않는다. 배포 실행 환경은 Cloudflare Workers/OpenNext이며, 그 안에서 모델 호출을 관리하는 라이브러리는 Vercel AI SDK와 Gemini·Claude·OpenAI 어댑터다. Vercel 호스팅이나 Vercel AI Gateway를 사용한다는 뜻은 아니다.
 
 ## 실행 흐름
 
@@ -35,7 +35,7 @@
 - 검색 페이지당 최대 12건. 모델은 `has_more`와 `next_offset`을 보고 추가 페이지 여부를 선택한다.
 - 검색 초록은 최대 1,200자, 상세 초록은 최대 10,000자. 짧은 결과만으로 방법·결과를 추정하지 말고 필요한 상세를 읽도록 안내한다.
 - 도구 결과 누적 크기 80,000자에 도달하면 추가 조회를 멈추고 확보한 근거로 답한다.
-- 전체 요청 180초, 단계당 65초, 첫 의미 있는 출력 60초, 출력 간격 25초, 도구당 15초 제한. 모델 제공업체 자체 대기 시간은 별도 지연 요인이다.
+- 전체 요청 180초, 모델 HTTP 응답 헤더 대기 시도당 65초, 재시도를 포함한 논리 단계당 최대 145초, 응답 스트림 시작 후 첫 의미 있는 출력 60초, 출력 간격 25초, 도구당 15초 제한. 전체 제한이 우선하므로 늦게 시작한 재시도에는 65초가 모두 주어지지 않을 수 있다.
 - 요청에 ‘최근 N년’ 또는 ‘past/last N years’가 있으면 해당 기간 안에서 조회하도록 날짜 경계를 유지한다. 그 외 구체적인 날짜 조건은 모델이 도구 인자로 지정한다.
 - 날짜가 연도만 있는 자료는 필터 계산에서 1월 1일로 취급하며, 도구 반환에 이 한계를 명시한다.
 
@@ -66,6 +66,8 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 
 로그 이벤트는 `request_start`, `stage_start`, `provider_attempt`, `tool_start`, `tool_end`, `request_complete`, `request_failed`다. 병렬 검색은 도구별 시간을 따로 기록한다. HTTP 응답을 받기 전에 연결이 실패하면 해당 시도의 `network_error`는 true이고 HTTP 상태는 없다. 성공한 요청의 기존 `chat_timing`에도 같은 ID를 기록한다.
 
+`model_input`은 각 네이티브 모델 요청의 `request_body_bytes`, `request_body_chars`, `message_count`, `tool_results`, `tool_result_chars`, `tool_schema_bytes`를 기록한다. 요청 JSON 전체 크기에는 도구 스키마·모델 설정도 포함된다. 문자 수로 토큰을 추정하지 않는다. 모델이 사용량을 반환한 단계만 `model_usage.input_tokens/output_tokens`에 실제 토큰 수를 남긴다. `model_retry`의 `reused_tool_results`는 재전송 본문에 들어 있는 도구 결과 개수다. 본문·검색 결과 내용 자체는 로그에 넣지 않는다.
+
 오류 분류:
 
 - 모델: `model_timeout`(first_chunk/step/chunk), `model_server_error`(예: upstream 503), `model_incomplete`, 제공자 권한·할당량 오류.
@@ -73,17 +75,17 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 - 연결: `client_disconnected`, `connection_interrupted`, `provider_connection_failed`. 클라이언트에서도 SSE가 완료되기 전에 끊기거나 fetch가 실패하면 별도 연결 오류를 표시한다. 서버에 도달하지 않은 접속 실패는 서버 로그와 연결할 ID가 없을 수 있다.
 - 전체 시간 제한: `request_timeout`. 총 180초 제한은 특정 제공자의 장애라고 단정하지 않는다.
 
-제공자의 HTTP 502/503/504 재시도는 기존처럼 최대 2번이며, 키·권한·할당량 오류와 모호한 네트워크 실패를 자동 재시도하지 않는다. 현재 시간 제한 값은 유지했다. 오류 처리 중에는 진행 중인 모델 스트림도 중단해 불필요한 백그라운드 실행을 남기지 않는다.
+모델 요청은 **HTTP 응답 헤더를 받기 전**의 시간 초과·연결 오류 또는 HTTP 502/503/504에 한해 실패한 요청만 1회 재시도한다. 같은 직렬화 요청 본문과 Gemini thought signature를 그대로 재사용하며, agent나 DB 도구를 처음부터 실행하지 않는다. 최대 2번의 전송이므로 기존 HTTP 재시도와 중첩되지 않는다. 키·권한·할당량 오류와 사용자 취소는 재시도하지 않는다. HTTP 200 이후 스트림이 끊긴 경우도 자동 재전송하지 않아 부분 답변·도구 실행을 중복하지 않는다. 재시도 중에는 화면에 상태를 표시한다. 모델 목록 조회의 별도 재시도 정책은 이 변경 대상이 아니다. 오류 처리 중에는 진행 중인 모델 스트림도 중단해 불필요한 백그라운드 실행을 남기지 않는다.
 
 이 기능은 실패 원인을 확인하기 위한 관측 정보다. 과거에 표시된 오류의 실패 단계는 소급해서 복원할 수 없다.
 
-### 기본 Gemini 실호출 진단 사례
+### 기본 Gemini 실호출 진단 사례 — 재시도 개선 전
 
 - 호출 시각(UTC): `2026-12-21T00:21:05.692Z`. 운영 `/api/chat`에 기본 모드로 「강화학습을 활용한 최근 연구 추천」을 한 번 전송했다. 모델은 `gemini-3.8-flash`다.
 - 요청 ID: `8c233a91-fad2-4276-be9d-a24c3dbe45a2`. HTTP 응답 시작 0.83초, 전체 실패까지 클라이언트 기준 81.83초. 추천 답변 텍스트는 생성되지 않았다.
 - Worker 로그: 첫 모델 호출에서 HTTP 503(338ms), 자동 재시도에서는 HTTP 200(해당 시도 11.56초)을 받았다.
 - 교수 검색은 1.386초, 논문 검색은 3.080초에 각각 성공했다. 두 검색은 병렬 실행됐다.
-- 검색 결과를 전달한 두 번째 모델 호출이 HTTP 응답을 받지 못한 상태로 65초를 소모했다. 마지막 로그는 `stage=model_wait`, `step=2`, `stage_ms=65000`, `category=model`, `code=model_timeout`이다. `timeout_kind`는 unknown으로 기록됐으며, 경과 시간은 현재 단계 제한 65초와 일치한다.
+- 검색 결과를 전달한 두 번째 모델 호출이 HTTP 응답을 받지 못한 상태로 65초를 소모했다. 마지막 로그는 `stage=model_wait`, `step=2`, `stage_ms=65000`, `category=model`, `code=model_timeout`이다. `timeout_kind`는 unknown으로 기록됐으며, 경과 시간은 당시 단계 제한 65초와 일치한다.
 - Worker는 처리된 오류 응답으로 정상 종료했다(`outcome=ok`, wall time 81.101초). 이 요청에서 확인한 병목은 DB 검색 이후의 Gemini API 대기 구간이다. 제공자 내부 처리와 네트워크 지연 중 세부 원인은 이 로그만으로 확정할 수 없다.
 - 단일 실패 사례이며 평균 지연이나 장애율을 뜻하지 않는다. 같은 모델만 재시도하는 방식은 이 지연을 남길 수 있고, 다른 모델로의 fallback 또는 요청 크기 조절은 별도로 검증해야 한다.
 
@@ -107,6 +109,6 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 
 ## 검증
 
-`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 추가로 503 재시도 소진, 모델 timeout 종류, DB 실패·timeout·복구, 연결 취소와 SSE 단절, 단계·시도별 시간 및 로그의 비밀 값 미포함을 모의 검증한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
+`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 추가로 503 재시도 소진, 모델 timeout 종류, DB 실패·timeout·복구, 연결 취소와 SSE 단절, 단계·시도별 시간 및 로그의 비밀 값 미포함을 모의 검증한다. 입력 바이트·문자 수, 응답 전 재시도 1회 상한, Gemini의 동일 본문·thought signature 재전송, 실패한 두 번째 모델 요청을 재시도해도 DB 조회는 1번인 통합 사례를 검사한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
 
 Bio/논문 생성·갱신은 [데이터 파이프라인](DATA_PIPELINES.md)과 [운영](OPERATIONS.md), 공개 화면 로딩은 [현재 구조](ARCHITECTURE.md)를 따른다.

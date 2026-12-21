@@ -31,6 +31,11 @@ export class ChatDiagnostics{
  providerAttempt(event:{attempt:number;httpStatus:number;durationMs:number;retry:boolean}){
   this.write('provider_attempt',{attempt:event.attempt,http_status:event.httpStatus||undefined,network_error:event.httpStatus===0,attempt_ms:event.durationMs,retry:event.retry});
  }
+ modelInput(size:{bodyChars:number;bodyBytes:number;messages:number;toolResults:number;toolResultChars:number;toolSchemaBytes:number}){
+  this.write('model_input',{request_body_chars:size.bodyChars,request_body_bytes:size.bodyBytes,message_count:size.messages,tool_results:size.toolResults,tool_result_chars:size.toolResultChars,tool_schema_bytes:size.toolSchemaBytes});
+ }
+ modelRetry(reason:string,toolResults:number){this.write('model_retry',{retry_number:1,reason,reused_tool_results:toolResults,reused_search_results:toolResults>0});}
+ modelUsage(inputTokens:number|undefined,outputTokens:number|undefined){this.write('model_usage',{input_tokens:inputTokens,output_tokens:outputTokens});}
  failure(error:ChatError){
   if(this.ended)return;this.ended=true;
   this.write('request_failed',{stage:error.details.stage??this.snapshot().stage,stage_ms:error.details.stageMs??this.snapshot().stage_ms,category:error.details.category??'internal',code:error.details.code??'internal_error',http_status:error.status,upstream_status:error.details.upstreamStatus,timeout_kind:error.details.timeoutKind});

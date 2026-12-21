@@ -6,7 +6,7 @@ import { ChatError, providerNames, type ModelConnection, type Provider } from '@
 import { runResearchAgent } from '@/lib/chat-agent';
 import { ChatDiagnostics, chatFailure } from '@/lib/chat-diagnostics';
 export const dynamic='force-dynamic';
-const headers={'Cache-Control':'no-store'};
+const headers={'Cache-Control':'no-store','X-Chat-Retry-Policy':'single-pre-response'};
 const localRequests=new Map<string,{count:number;until:number}>();
 async function allowRequest(request:Request){
  const ip=request.headers.get('cf-connecting-ip')??'local';
@@ -64,9 +64,9 @@ export async function POST(request:Request){
    })();},
    cancel(){closed=true;disconnected();},
   });
-  return new Response(stream,{headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no','X-Chat-Request-ID':trace.requestId}});
+  return new Response(stream,{headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no','X-Chat-Request-ID':trace.requestId,'X-Chat-Retry-Policy':'single-pre-response'}});
  }catch(error){
   const failure=chatFailure(error,{stage:trace.snapshot().stage,signal:request.signal});trace.failure(failure);
-  return Response.json(trace.publicFailure(failure),{status:failure.status,headers:{...headers,'X-Chat-Request-ID':trace.requestId}});
+  return Response.json(trace.publicFailure(failure),{status:failure.status,headers:{...headers,'X-Chat-Request-ID':trace.requestId,'X-Chat-Retry-Policy':'single-pre-response'}});
  }
 }

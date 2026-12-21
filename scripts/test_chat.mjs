@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { MockLanguageModelV4 } from 'ai/test';
-await build({entryPoints:['src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-model-request.ts','src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const moduleFor=name=>import(pathToFileURL(path.resolve('.next/chat-tests/'+name+'.mjs')));
 const {ChatError,providerHeaders,checkProviderResponse,requestWithRetry}=await moduleFor('lib/chat-provider');
 const {recentDateRange,chatRepository}=await moduleFor('lib/chat-context');
@@ -13,6 +13,7 @@ const {createAgentTools,EvidenceStore,agentToolSchemas}=await moduleFor('lib/cha
 const {runResearchAgent,createAgentModel}=await moduleFor('lib/chat-agent');
 const {readSse,ChatConnectionError}=await moduleFor('lib/chat-events');
 const {ChatDiagnostics,chatFailure}=await moduleFor('lib/chat-diagnostics');
+const {requestModel,modelInputSize}=await moduleFor('lib/chat-model-request');
 const {chatConversation}=await moduleFor('lib/chat-history');
 const marker='test-key-not-a-real-secret';
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
@@ -179,9 +180,9 @@ console.log('Diagnostics distinguish model deadlines, failed/timeout database lo
   assert(response.headers.get('X-Chat-Request-ID'));
   const frames=[];for await(const frame of readSse(response.body))frames.push(JSON.parse(frame));
   const failure=frames.find(f=>f.type==='error');
-  assert.equal(attempts,3);assert.equal(failure.category,'model');assert.equal(failure.code,'model_server_error');assert(failure.elapsedMs>=2000);assert(failure.error.includes('reference'));
+  assert.equal(attempts,2);assert.equal(failure.category,'model');assert.equal(failure.code,'model_server_error');assert(failure.elapsedMs>=900);assert(failure.error.includes('reference'));
   const logs=records.filter(r=>r[0]==='chat_diagnostic').map(r=>r[1]);
-  assert.equal(logs.filter(r=>r.event==='provider_attempt').length,3);
+  assert.equal(logs.filter(r=>r.event==='provider_attempt').length,2);
   assert(logs.some(r=>r.event==='request_failed'&&r.upstream_status===503&&r.stage==='model_wait'));
   globalThis.fetch=async(_url,options)=>new Promise((resolve,reject)=>{if(options.signal?.aborted)reject(options.signal.reason);else options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true});});
   const cancelledResponse=await post({mode:'custom',provider:'gemini',model:'gemini-test',apiKey:marker,messages:[{role:'user',content:marker}]});
@@ -194,6 +195,47 @@ console.log('Diagnostics distinguish model deadlines, failed/timeout database lo
  }
 }
 console.log('SSE route reports correlated provider 503 after bounded retries and logs cancelled requests without prompt/key leakage.');
+
+// Reuse the native model request, not the database/tool step, exactly once.
+{
+ const logs=[];const trace=new ChatDiagnostics('gemini',record=>logs.push(record));
+ const body=JSON.stringify({contents:[{parts:[{functionResponse:{name:'search_research',response:{papers:[{title:'한글 '+marker}]}}}]}],tools:[{functionDeclarations:[{name:'search_research'}]}]});
+ const size=modelInputSize(body);assert.equal(size.toolResults,1);assert(size.bodyBytes>size.bodyChars);assert(size.toolResultChars>0);
+ const seen=[];let attempt=0;
+ const response=await requestModel('https://example.test',{method:'POST',body},async(_url,options)=>{
+  seen.push(options.body);attempt++;
+  if(attempt===1)return await new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+  return Response.json({ok:true});
+ },trace,{headersTimeoutMs:10,wait:async()=>{}});
+ assert.equal(response.status,200);assert.equal(attempt,2);assert.deepEqual(seen,[body,body]);
+ assert(logs.some(r=>r.event==='model_retry'&&r.reused_tool_results===1));
+ const input=logs.find(r=>r.event==='model_input');assert.equal(input.request_body_bytes,size.bodyBytes);assert.equal(input.tool_results,1);
+ let rejectedAttempts=0;
+ await assert.rejects(()=>requestModel('https://example.test',{body},async(_url,options)=>{
+  rejectedAttempts++;return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+ },trace,{headersTimeoutMs:10}),e=>e.details?.code==='model_timeout'&&e.details?.timeoutKind==='headers');
+ assert.equal(rejectedAttempts,2);
+ for(const status of [400,401,403,429]){let calls=0;const response=await requestModel('https://example.test',{body},async()=>{calls++;return new Response('',{status});},trace);assert.equal(response.status,status);assert.equal(calls,1);}
+ const aborted=new AbortController();aborted.abort();let cancelledCalls=0;
+ await assert.rejects(()=>requestModel('https://example.test',{body,signal:aborted.signal},async()=>{cancelledCalls++;return Response.json({});},trace),e=>e.name==='AbortError');assert.equal(cancelledCalls,0);
+ let streamCalls=0;
+ const brokenStream=await requestModel('https://example.test',{body},async()=>{streamCalls++;return new Response(new ReadableStream({pull(c){c.error(new TypeError('terminated'));}}));},trace);
+ await assert.rejects(()=>brokenStream.text());assert.equal(streamCalls,1);
+ assert(!JSON.stringify(logs).includes(marker));
+ let providerCalls=0,lookupCalls=0;let failedBody;
+ const nativeModel=createAgentModel({provider:'gemini',model:'gemini-test',apiKey:marker},async(_url,options)=>{
+  providerCalls++;
+  if(providerCalls===1)return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:{name:'search_research',args:searchInput},thoughtSignature:'preserved-test-signature'}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:10,candidatesTokenCount:1,totalTokenCount:11}}]);
+  if(providerCalls===2){failedBody=options.body;assert(options.body.includes('functionResponse'));throw new DOMException('temporary request timeout','TimeoutError');}
+  assert.equal(options.body,failedBody);assert(options.body.includes('preserved-test-signature'));
+  return nativeSse([{candidates:[{content:{role:'model',parts:[{text:'Related research [P1].'}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:120,candidatesTokenCount:10,totalTokenCount:130}}]);
+ },trace);
+ const answer=await runResearchAgent({connection:{provider:'gemini',model:'gemini-test',apiKey:marker},conversation:[{role:'user',content:'Find related research'}],model:nativeModel,diagnostics:trace,repository:{...repository,searchResearch:async input=>{lookupCalls++;return repository.searchResearch(input);}},emit:()=>{}});
+ assert.equal(providerCalls,3);assert.equal(lookupCalls,1);assert.equal(answer.papers.length,1);
+ assert(logs.some(r=>r.event==='model_usage'&&r.input_tokens===120));
+ assert(!JSON.stringify(logs).includes(marker));
+}
+console.log('Input-size logs, exactly one pre-response retry, identical Gemini payload/signature reuse, one database lookup and no retries after streaming/auth/cancellation passed.');
 
 if(process.argv.includes('--live-db')){
  const {default:nextEnv}=await import('@next/env');nextEnv.loadEnvConfig(process.cwd());

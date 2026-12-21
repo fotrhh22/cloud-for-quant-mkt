@@ -7,7 +7,7 @@ export function providerHeaders(provider:Provider,apiKey:string):Record<string,s
 }
 export type ModelConnection = {provider:Provider;model:string;apiKey:string};
 export type ChatStage='request'|'model_discovery'|'model_wait'|'model_stream'|'search'|'response';
-export type ChatFailureDetails={category?:'model'|'search'|'connection'|'request'|'internal';code?:string;stage?:ChatStage;upstreamStatus?:number;timeoutKind?:'total'|'step'|'first_chunk'|'chunk'|'tool'|'unknown';stageMs?:number};
+export type ChatFailureDetails={category?:'model'|'search'|'connection'|'request'|'internal';code?:string;stage?:ChatStage;upstreamStatus?:number;timeoutKind?:'total'|'step'|'headers'|'first_chunk'|'chunk'|'tool'|'unknown';stageMs?:number};
 export class ChatError extends Error {
   constructor(public status:number, message:string,public details:ChatFailureDetails={}){super(message);this.name='ChatError';}
 }
