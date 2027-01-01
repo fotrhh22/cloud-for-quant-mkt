@@ -4,11 +4,12 @@ import { chatFailure, type ChatDiagnostics } from './chat-diagnostics';
 import type { ChatError } from './chat-provider';
 import { chatRepository, recentDateRange, todayKst, validDate, type ChatRepository, type ContextFaculty, type ContextPaper } from './chat-context';
 
+export const MAX_LOOKUPS=5;
 const queryList=z.array(z.string().min(1).max(120)).max(6);
 const date=z.string().nullable().describe('ISO YYYY-MM-DD, or null for no lower bound / today as the upper bound.');
-const page={offset:z.number().int().min(0).max(200).describe('Use 0 first; use next_offset to request another page.'),limit:z.number().int().min(1).max(12).describe('Results per page, normally 6–8; maximum 12.')};
+const page={offset:z.number().int().min(0).max(200).describe('Use 0 first; use next_offset to request another page.'),limit:z.number().int().min(1).max(12).describe('Results per page, normally 4–6; maximum 12.')};
 export const agentToolSchemas={
- search_research:z.object({queries:queryList.describe('English alternative search phrases. OR between phrases, AND between words in one phrase. Empty array browses recent work under the other filters.'),faculty_ids:z.array(z.string().uuid()).max(12).nullable().describe('Only IDs returned by faculty tools, or null for all faculty.'),from_date:date,to_date:date,journal:z.string().max(180).nullable().describe('Journal name substring, or null for all stored journals.'),...page}),
+ search_research:z.object({queries:queryList.describe('English alternative search phrases. OR between phrases, AND between words in one phrase. For a professor’s recent work, use faculty_ids and queries: [] without a name or wildcard.'),faculty_ids:z.array(z.string().uuid()).max(12).nullable().describe('Only IDs returned by faculty tools, or null for all faculty.'),from_date:date,to_date:date,journal:z.string().max(180).nullable().describe('Journal name substring, or null for all stored journals.'),...page}),
  search_faculty:z.object({queries:queryList.describe('Alternative names, university names or short English Bio phrases; empty array browses the roster.'),university:z.string().max(180).nullable().describe('University or business school name substring, or null.'),...page}),
  get_research:z.object({research_id:z.string().min(1).max(500).describe('A paper ID, DOI, OpenAlex ID, or P-reference returned by a tool in this turn. For a previous turn, find the title again first.')}),
  get_faculty:z.object({faculty_id:z.string().uuid().describe('Exact faculty ID returned by a search or paper result.')}),
@@ -50,12 +51,15 @@ export function createAgentTools({question,store,signal,repository=chatRepositor
  async function execute(name:ToolName,input:Record<string,unknown>,toolSignal?:AbortSignal){
   const activeSignal=signal&&toolSignal?AbortSignal.any([signal,toolSignal]):signal??toolSignal;
   const remember=<T extends {faculty?:ContextFaculty[];papers?:ContextPaper[]}>(result:T)=>{activeSignal?.throwIfAborted();return store.register(result);};
-  activeSignal?.throwIfAborted();if(!Object.hasOwn(toolDescriptions,name))return{error:'unknown_tool'};if(calls>=8)return{error:'tool_budget_reached',guidance:'Use the evidence already returned and state any remaining uncertainty.'};calls++;onTool(name);
+  activeSignal?.throwIfAborted();if(!Object.hasOwn(toolDescriptions,name))return{error:'unknown_tool'};if(calls>=MAX_LOOKUPS)return{error:'tool_budget_reached',guidance:'Use the evidence already returned and state any remaining uncertainty.'};calls++;onTool(name);
   if(outputChars>=80000)return{error:'evidence_budget_reached',guidance:'Answer from the evidence already retrieved.'};
   const key=name+JSON.stringify(input);if(memo.has(key))return memo.get(key);
   let result;
    if(name==='search_research'){
     const a=agentToolSchemas.search_research.parse(input);
+    // A wildcard is not a lexeme in PostgreSQL full-text search. Preserve real
+    // topic terms and use the existing empty-list browse mode for wildcard-only calls.
+    a.queries=a.queries.map(q=>q.trim()).filter(q=>q&&q!=='*'&&!a.faculty_ids?.some(id=>store.faculty.get(id)?.name.toLowerCase()===q.toLowerCase()));
     if((a.from_date&&!validDate(a.from_date))||(a.to_date&&!validDate(a.to_date)))return{error:'invalid_date',guidance:'Use valid ISO dates.'};
     const from=a.from_date&&(!window.from_date||a.from_date>window.from_date)?a.from_date:window.from_date??null;
     const until=a.to_date&&a.to_date<(window.to_date??todayKst())?a.to_date:window.to_date??todayKst();

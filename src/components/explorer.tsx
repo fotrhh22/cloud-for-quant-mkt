@@ -121,12 +121,13 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   const {filterFaculty}=useMemo(()=>createDirectoryTools(universities,scopeFaculty),[universities,scopeFaculty]);
   const [messages,setMessages]=useState<ChatMessage[]>([initialMessage]);
   const [connection,setConnection]=useState<AgentConnection>(defaultAgentConnection);
-  const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState('gemini-3.8-flash');
+  const [defaultAvailable,setDefaultAvailable]=useState<boolean|null>(null);const [defaultModel,setDefaultModel]=useState(defaultAgentConnection.model);
   const [chatInput,setChatInput]=useState(''); const [pending,setPending]=useState(false);const [chatStatus,setChatStatus]=useState('');
   const [mobileFilters,setMobileFilters]=useState(false); const [ready,setReady]=useState(false);
   const chatRequest=useRef<AbortController|null>(null); const chatField=useRef<HTMLTextAreaElement>(null);
   const chatViewport=useRef<HTMLDivElement>(null),chatContent=useRef<HTMLDivElement>(null),chatSpacer=useRef<HTMLDivElement>(null);
-  const latestQuestionId=messages.filter(m=>m.role==='user').at(-1)?.id;
+  const latestQuestion=messages.filter(m=>m.role==='user').at(-1);
+  const latestQuestionId=latestQuestion?.id;
 
   useEffect(()=>{
     function readLocation(){
@@ -218,10 +219,11 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   useEffect(()=>{const ids=messages.flatMap(m=>m.facultyIds??[]);if(ids.length)void loadCards(ids).catch(()=>{});},[messages,loadCards]);
   function openFaculty(id:string){navigate({...nav,facultyId:id});}
   function selectKeyword(keyword:string){navigate({...nav,mode:'keyword',facultyId:null},{...emptyFilters,keywords:[keyword]});}
-  async function submitQuestion(question:string){
+  async function submitQuestion(question:string,retry=false){
     const text=question.trim();if(!text||pending||chatRequest.current)return;
-    const next=[...messages,{id:crypto.randomUUID(),role:'user' as const,text}];
-    setMessages(next);setChatInput('');setPending(true);setChatStatus('Understanding your question…');
+    const previous=retry&&latestQuestion?messages.slice(0,messages.indexOf(latestQuestion)):messages;
+    const next=[...previous,{id:crypto.randomUUID(),role:'user' as const,text}];
+    setMessages(next);if(!retry)setChatInput('');setPending(true);setChatStatus('Understanding your question…');
     const controller=new AbortController();chatRequest.current=controller;const answerId=crypto.randomUUID();
     const requestStarted=performance.now();let serverRequestId:string|null=null;
     try{
@@ -257,7 +259,7 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
   function onChatSubmit(event:FormEvent){event.preventDefault();submitQuestion(chatInput);}
 
   const agentView = <section className="agent-page" aria-label="Research Copilot"><div className="chat-header"><div><span className="agent-icon"><Sparkles size={19}/></span><h1>Research Copilot</h1><p>Explore faculty across all universities.</p></div><span className="agent-preview">{connection.mode==='default'?'Gemini':'Your API key'}</span></div>
-        <div ref={chatViewport} className="chat-messages" role="log" aria-label="Conversation" aria-live="polite"><div ref={chatContent} className="chat-content">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`} data-latest-question={m.id===latestQuestionId?'true':undefined}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>{latestQuestionId&&<div ref={chatSpacer} className="chat-scroll-space" aria-hidden="true"/>}</div>
+        <div ref={chatViewport} className="chat-messages" role="log" aria-label="Conversation" aria-live="polite"><div ref={chatContent} className="chat-content">{messages.map(m=><div key={m.id} className={`chat-message ${m.role}`} data-latest-question={m.id===latestQuestionId?'true':undefined}><span className="message-label">{m.role==='assistant'?'Research Copilot':'You'}</span>{m.role==='assistant'?<ChatMarkdown text={m.text}/>:<p>{m.text}</p>}{m.status==='error'&&m===messages.at(-1)&&latestQuestion&&!pending&&<button className="text-button" onClick={()=>submitQuestion(latestQuestion.text,true)}>Retry</button>}{m.facultyIds?.map(id=>{const f=faculty.find(f=>f.id===id);if(!f)return null;return <div className="chat-result" key={id}><button onClick={()=>openFaculty(id)}><strong>{f.name}</strong><span>{universityFor(f).shortName}</span><span className="chat-view">View faculty <ExternalLink size={12}/></span></button><a href={universityFor(f).source} target="_blank" rel="noreferrer">University directory <ExternalLink size={12}/></a></div>;})}{m.papers&&m.papers.length>0&&<div className="chat-paper-sources">{m.papers.map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">[{p.ref}] {p.title}<ExternalLink size={12}/></a>)}</div>}</div>)}{messages.length===1&&<div className="chat-suggestions"><span>TRY A QUESTION</span>{['Find faculty studying digital advertising','Anna Tuchman’s recent research','How many faculty are listed?'].map(q=><button key={q} onClick={()=>submitQuestion(q)}>{q}<MessageSquare size={14}/></button>)}</div>}{pending&&chatStatus&&<div className="chat-thinking" role="status"><span/><span/><span/>{chatStatus}</div>}</div>{latestQuestionId&&<div ref={chatSpacer} className="chat-scroll-space" aria-hidden="true"/>}</div>
         <div className="chat-compose"><p><BookOpen size={12}/>Answers use collected Bio, papers, abstracts, and keywords</p><form onSubmit={onChatSubmit}><textarea ref={chatField} aria-label="Ask about faculty or research" rows={1} placeholder="Ask a question…" maxLength={6000} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submitQuestion(chatInput);}}}/><div className="chat-compose-actions"><AgentConnectionSettings value={connection} onChange={setConnection} defaultAvailable={defaultAvailable} defaultModel={defaultModel} disabled={pending}/><button type="submit" aria-label="Send question" disabled={!chatInput.trim()||pending||(connection.mode==='custom'&&(!connection.apiKey.trim()||!connection.model.trim()))}><Send size={18}/></button></div></form><div className="chat-bottom"><span>Enter to send · Shift + Enter for a new line</span>{messages.length>1&&<button onClick={()=>{chatRequest.current?.abort();chatRequest.current=null;setPending(false);setMessages([initialMessage]);}}>Clear chat</button>}</div></div>
       </section>;
 

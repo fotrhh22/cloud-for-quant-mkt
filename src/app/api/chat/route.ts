@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL } from '@/lib/chat-defaults';
 import { listChatModels, representativeModels } from '@/lib/chat-models';
 import { familyModel } from '@/lib/chat-model-families';
 import { isAllowedChatOrigin } from '@/lib/chat-origin';
@@ -17,7 +18,7 @@ async function allowRequest(request:Request){
  const now=Date.now();if(localRequests.size>1000)for(const [key,v] of localRequests)if(v.until<now)localRequests.delete(key);
  const old=localRequests.get(ip);const item=old&&old.until>now?old:{count:0,until:now+60000};item.count++;localRequests.set(ip,item);return item.count<=6;
 }
-export async function GET(){return Response.json({defaultAvailable:Boolean(process.env.GEMINI_API_KEY),defaultModel:process.env.GEMINI_CHAT_MODEL||'gemini-3.8-flash'},{headers});}
+export async function GET(){return Response.json({defaultAvailable:Boolean(process.env.GEMINI_API_KEY),defaultModel:process.env.GEMINI_CHAT_MODEL?.trim()||DEFAULT_GEMINI_MODEL},{headers});}
 export async function POST(request:Request){
  const trace=new ChatDiagnostics(undefined);
  try{
@@ -26,7 +27,7 @@ export async function POST(request:Request){
   const raw=await request.text();if(raw.length>40000)throw new ChatError(413,'The conversation is too long.');
   let body;try{body=JSON.parse(raw);}catch{throw new ChatError(400,'Invalid chat request.');}
   if(!body||!['default','custom'].includes(body.mode)||!Array.isArray(body.messages)||body.messages.length<1||body.messages.length>9||body.messages.some((m:{role?:string;content?:string})=>!m||!['user','assistant'].includes(m.role??'')||typeof m.content!=='string'||m.content.length>6000)||body.messages.at(-1)?.role!=='user')throw new ChatError(400,'Invalid chat request.');
-  const connection:ModelConnection=body.mode==='default'?{provider:'gemini',model:process.env.GEMINI_CHAT_MODEL||'gemini-3.8-flash',apiKey:(process.env.GEMINI_API_KEY||'').trim()}:{provider:body.provider as Provider,model:typeof body.model==='string'?body.model:'',apiKey:typeof body.apiKey==='string'?body.apiKey.trim():''};
+  const connection:ModelConnection=body.mode==='default'?{provider:'gemini',model:process.env.GEMINI_CHAT_MODEL?.trim()||DEFAULT_GEMINI_MODEL,apiKey:(process.env.GEMINI_API_KEY||'').trim()}:{provider:body.provider as Provider,model:typeof body.model==='string'?body.model:'',apiKey:typeof body.apiKey==='string'?body.apiKey.trim():''};
   if(!providerNames.includes(connection.provider))throw new ChatError(400,'Unsupported provider.');
   trace.setProvider(connection.provider);
   if(!connection.apiKey)throw new ChatError(body.mode==='default'?503:400,body.mode==='default'?'Default Gemini is not configured on this server. Use your own key or ask the administrator to add GEMINI_API_KEY.':'Enter your API key.');
@@ -51,10 +52,10 @@ export async function POST(request:Request){
       if(!selected)throw new ChatError(400,'This model family is not available for your API key. Choose another model.');
       connection.model=selected.id;
      }
-     const result=await runResearchAgent({connection,conversation,signal,emit,diagnostics:trace});
+     const result=await runResearchAgent({connection,conversation,signal,emit,siteDefault:body.mode==='default',diagnostics:trace});
      const {timing,...answer}=result;
      trace.begin('response');
-     emit({type:'done',...answer,provider:connection.provider,model:connection.model,requestId:trace.requestId});
+     emit({type:'done',...answer,provider:connection.provider,model:trace.activeModel??connection.model,requestId:trace.requestId});
      if(!signal.aborted)trace.success();
      console.info('chat_timing',{request_id:trace.requestId,provider:connection.provider,...timing,total_ms:Math.round(performance.now()-started)});
     }catch(error){
@@ -64,9 +65,9 @@ export async function POST(request:Request){
    })();},
    cancel(){closed=true;disconnected();},
   });
-  return new Response(stream,{headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no','X-Chat-Request-ID':trace.requestId,'X-Chat-Retry-Policy':'single-pre-response'}});
+  return new Response(stream,{headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no','X-Chat-Request-ID':trace.requestId,'X-Chat-Retry-Policy':body.mode==='default'?'gemini-fallback':'single-pre-response'}});
  }catch(error){
   const failure=chatFailure(error,{stage:trace.snapshot().stage,signal:request.signal});trace.failure(failure);
-  return Response.json(trace.publicFailure(failure),{status:failure.status,headers:{...headers,'X-Chat-Request-ID':trace.requestId,'X-Chat-Retry-Policy':'single-pre-response'}});
+  return Response.json(trace.publicFailure(failure),{status:failure.status,headers:{...headers,'X-Chat-Request-ID':trace.requestId}});
  }
 }

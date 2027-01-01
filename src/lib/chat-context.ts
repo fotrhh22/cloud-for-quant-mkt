@@ -27,7 +27,15 @@ const paperColumns=`id,title,abstract,journal,year,publication_date::text,url,do
 const facultyColumns=`f.faculty_id::text AS id,f.payload->>'name' AS name,u.payload->>'name' AS university,f.payload->>'title_raw' AS rank,b.text_en AS bio`;
 const facultyFrom=`quant_mkt.directory_faculty_records f JOIN quant_mkt.directory_universities u ON u.university_id=f.university_id LEFT JOIN quant_mkt.faculty_biographies b ON b.faculty_id=f.faculty_id`;
 function database(signal?:AbortSignal){signal?.throwIfAborted();return neon(process.env.DATABASE_URL!,{fetchOptions:{signal}});}
-function compactPaper(row:ContextPaper,abstractLimit:number){return{...row,abstract:row.abstract?.slice(0,abstractLimit)||null,abstract_truncated:Boolean(row.abstract&&row.abstract.length>abstractLimit),keywords:(row.keywords??[]).slice(0,10)};}
+export function bioExcerpt(bio:string|null,queries:string[]){
+ if(!bio||bio.length<=360)return bio;
+ const text=bio.toLowerCase();
+ const terms=queries.flatMap(q=>[q,...q.split(/\s+/)]).filter(t=>t.length>=3);
+ const match=terms.map(t=>text.indexOf(t.toLowerCase())).find(i=>i>=0)??0;
+ const start=Math.max(0,Math.min(match-90,bio.length-358));
+ return (start?'…':'')+bio.slice(start,start+358)+(start+358<bio.length?'…':'');
+}
+function compactPaper(row:ContextPaper,abstractLimit:number){return{...row,abstract:row.abstract?.slice(0,abstractLimit)||null,abstract_truncated:Boolean(row.abstract&&row.abstract.length>abstractLimit),keywords:(row.keywords??[]).slice(0,5)};}
 async function linkedFaculty(ids:string[],signal?:AbortSignal){
  if(!ids.length)return [] as ContextFaculty[];
  const rows=await database(signal).query(`SELECT ${facultyColumns} FROM ${facultyFrom} WHERE f.faculty_id::text=ANY($1::text[]) ORDER BY array_position($1::text[],f.faculty_id::text)`,[[...new Set(ids)]]);
@@ -45,7 +53,7 @@ export async function searchResearch(input:ResearchSearch,signal?:AbortSignal){
  ), unique_papers AS (SELECT DISTINCT ON(dedup) * FROM matched ORDER BY dedup,score DESC,length(COALESCE(abstract,'')) DESC), selected AS (
  SELECT * FROM unique_papers ORDER BY score DESC,year DESC NULLS LAST,title OFFSET $6 LIMIT $7)
  SELECT ${paperColumns} FROM selected p`,[input.queries,input.faculty_ids??[],input.from_date??null,input.to_date??todayKst(),input.journal??null,offset,limit+1]);
- const papers=(rows as ContextPaper[]).slice(0,limit).map(p=>compactPaper(p,1200));
+ const papers=(rows as ContextPaper[]).slice(0,limit).map(p=>compactPaper(p,500));
  const faculty=await linkedFaculty(papers.flatMap(p=>p.faculty_ids),signal);
  return{papers,faculty,has_more:rows.length>limit,next_offset:rows.length>limit?offset+limit:null,applied_filters:{...input,limit,offset,to_date:input.to_date??todayKst()},scope:'Candidates ranked by text relevance, not an exhaustive review. Queries are alternatives (OR); words within each phrase are combined (AND). Missing faculty links mean unlinked, not absent from the roster. Year-only dates are filtered as January 1. Use get_research for longer abstracts or change the queries for another search.'};
 }
@@ -55,7 +63,7 @@ export async function searchFaculty(input:FacultySearch,signal?:AbortSignal){
  WHERE (cardinality($1::text[])=0 OR EXISTS(SELECT 1 FROM unnest($1::text[]) q WHERE strpos(lower(concat_ws(' ',f.payload->>'name',u.payload->>'name',u.payload->>'business_school',b.text_en)),lower(q))>0))
  AND ($2::text IS NULL OR strpos(lower(concat_ws(' ',u.payload->>'name',u.payload->>'business_school')),lower($2::text))>0)
  ORDER BY CASE WHEN EXISTS(SELECT 1 FROM unnest($1::text[]) q WHERE strpos(lower(f.payload->>'name'),lower(q))>0) THEN 0 ELSE 1 END,f.payload->>'name' OFFSET $3 LIMIT $4`,[input.queries,input.university??null,offset,limit+1]);
- return{faculty:(rows as ContextFaculty[]).slice(0,limit).map(f=>({...f,bio:f.bio?.slice(0,500)??null})),has_more:rows.length>limit,next_offset:rows.length>limit?offset+limit:null,scope:'Names, university and stored English biographies only. For research interests, search_research can find evidence beyond Bio wording. Use get_faculty for complete stored Bio.'};
+ return{faculty:(rows as ContextFaculty[]).slice(0,limit).map(f=>({...f,bio:bioExcerpt(f.bio,input.queries)})),has_more:rows.length>limit,next_offset:rows.length>limit?offset+limit:null,scope:'Names, university and stored English biographies only. For research interests, search_research can find evidence beyond Bio wording. Use get_faculty for complete stored Bio.'};
 }
 export async function getResearch(id:string,signal?:AbortSignal){
  const rows=await database(signal).query(`${paperCte}, selected AS (SELECT * FROM papers WHERE id=$1 OR source_id=$1 OR lower(regexp_replace(COALESCE(doi,''),'^https?://(dx\\.)?doi.org/','','i'))=lower(regexp_replace($1,'^https?://(dx\\.)?doi.org/','','i')) ORDER BY length(COALESCE(abstract,'')) DESC LIMIT 1)

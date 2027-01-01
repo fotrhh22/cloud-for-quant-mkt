@@ -28,6 +28,11 @@ export class ChatDiagnostics{
   this.write('tool_end',{stage:'search',stage_ms:duration,tool:active.tool,outcome,category:error?.details.category,code:error?.details.code,timeout_kind:error?.details.timeoutKind});
   this.active.delete(id);
  }
+ activeModel?:string;
+ modelRoute(model:string,gateway:boolean,fallbackIndex:number){
+  this.activeModel=model;
+  this.write('model_route',{model,gateway,fallback_index:fallbackIndex});
+ }
  providerAttempt(event:{attempt:number;httpStatus:number;durationMs:number;retry:boolean}){
   this.write('provider_attempt',{attempt:event.attempt,http_status:event.httpStatus||undefined,network_error:event.httpStatus===0,attempt_ms:event.durationMs,retry:event.retry});
  }
@@ -52,6 +57,7 @@ export function chatFailure(error:unknown,{stage='model_wait',signal}: {stage?:C
  if(signal?.aborted)return new ChatError(499,'The connection was closed before the answer finished. Please try again.',{category:'connection',code:'client_disconnected',stage});
  let current=error;let timeout=false,aborted=false,network=false;let kind:NonNullable<ChatError['details']['timeoutKind']>='unknown';
  for(let i=0;i<8&&current&&typeof current==='object';i++){
+  if((current as {name?:string}).name==='AI_ToolChoiceViolationError')return new ChatError(502,'The model requested an unavailable tool. Please try again.',{category:'model',code:'model_tool_choice_violation',stage});
   if(current instanceof ChatError){current.details={category:stage==='search'?'search':stage==='request'?'request':'model',code:'request_failed',stage,...current.details};return current;}
   const item=current as {name?:unknown;message?:unknown;code?:unknown;cause?:unknown;lastError?:unknown};
   timeout ||= item.name==='TimeoutError';aborted ||= item.name==='AbortError';

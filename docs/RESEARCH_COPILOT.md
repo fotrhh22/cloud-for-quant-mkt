@@ -8,7 +8,7 @@ Faculty / Research / Research Copilot 중 Copilot은 전체 등록 대학·교�
 사용자 질문과 완료된 대화
 → 사용자가 선택한 모델이 조회 도구와 인자를 선택
 → 서버가 Neon에서 읽기 전용 조회
-→ 도구 결과를 동일 모델에 전달
+→ 도구 결과를 활성 모델에 전달
 → 모델이 재검색·상세 조회·답변 중 다음 행동을 선택
 → 근거를 갖춘 Markdown 답변을 스트리밍
 → 서버가 실제 도구 결과에 있는 논문·교수 링크만 연결
@@ -30,12 +30,12 @@ Faculty / Research / Research Copilot 중 Copilot은 전체 등록 대학·교�
 
 ## 경계와 자료량
 
-- 모델 단계 최대 4회: 도구 사용 가능한 3회 이후 마지막 단계에서는 답변만 생성한다.
-- 읽기 도구 실행 요청 최대 8회. 같은 요청은 해당 대화 턴에서 캐시한다.
+- 모델 단계는 최대 3회다. 두 차례 검색 후 Gemini에는 대화와 검색 결과만 전달해 마지막 답변을 생성한다.
+- 읽기 도구 실행 요청 최대 5회, 동시 실행 최대 3개. 같은 요청은 해당 대화 턴에서 캐시한다.
 - 검색 페이지당 최대 12건. 모델은 `has_more`와 `next_offset`을 보고 추가 페이지 여부를 선택한다.
-- 검색 초록은 최대 1,200자, 상세 초록은 최대 10,000자. 짧은 결과만으로 방법·결과를 추정하지 말고 필요한 상세를 읽도록 안내한다.
+- 검색 초록은 최대 500자, 상세 초록은 최대 10,000자. 짧은 결과만으로 방법·결과를 추정하지 말고 필요한 상세를 읽도록 안내한다.
 - 도구 결과 누적 크기 80,000자에 도달하면 추가 조회를 멈추고 확보한 근거로 답한다.
-- 전체 요청 180초, 모델 HTTP 응답 헤더 대기 시도당 65초, 재시도를 포함한 논리 단계당 최대 145초, 응답 스트림 시작 후 첫 의미 있는 출력 60초, 출력 간격 25초, 도구당 15초 제한. 전체 제한이 우선하므로 늦게 시작한 재시도에는 65초가 모두 주어지지 않을 수 있다.
+- 전체 요청 180초, 기본 Gemini는 시도당 첫 응답 바이트까지 20초, 개인 키는 HTTP 응답 헤더까지 65초, 재시도를 포함한 논리 단계당 최대 145초, 응답 스트림 시작 후 첫 의미 있는 출력 60초, 출력 간격 25초, 도구당 15초 제한. 전체 제한이 우선한다.
 - 요청에 ‘최근 N년’ 또는 ‘past/last N years’가 있으면 해당 기간 안에서 조회하도록 날짜 경계를 유지한다. 그 외 구체적인 날짜 조건은 모델이 도구 인자로 지정한다.
 - 날짜가 연도만 있는 자료는 필터 계산에서 1월 1일로 취급하며, 도구 반환에 이 한계를 명시한다.
 
@@ -49,7 +49,25 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 
 ## 제공업체와 키
 
-Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을 사용하고, 사용자 키는 현재 탭 메모리에만 유지한다. 모델 목록은 키/제공업체를 바꾸거나 새로고침할 때 확인하며, 질문마다 재조회하지 않는다. 키·요청 본문·원문 오류는 로그에 출력하지 않는다. OpenAI 응답 저장은 비활성화한다.
+개인 키는 Gemini·OpenAI·Claude에 직접 연결한다. 기본 Gemini는 서버 Secret을 사용하고, 사용자 키는 현재 탭 메모리에만 유지한다. 모델 목록은 키/제공업체를 바꾸거나 새로고침할 때 확인하며, 질문마다 재조회하지 않는다. 키·요청 본문·원문 오류는 로그에 출력하지 않는다. OpenAI 응답 저장은 비활성화한다.
+
+## Cloudflare AI Gateway
+
+기본 채팅은 `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemini-3.8-flash` 순으로 시도한다. `GEMINI_CHAT_MODEL`이 설정돼 있으면 해당 모델을 먼저 사용하고 중복을 제외해 최대 3개까지 시도한다. 기존 3.8 설정은 삭제하거나 3.1 Flash-Lite로 변경한다.
+
+1. Cloudflare AI Gateway에서 `quant-marketing-copilot`을 만들고 Settings에서 Authenticated Gateway를 확인한다. [Create token for this gateway](https://developers.cloudflare.com/ai-gateway/configuration/authentication/)로 해당 Gateway의 실행 권한만 부여한다.
+2. Workers & Pages → quant-marketing-cloud → Settings → Variables and Secrets에서 Production 런타임에 아래 세 값을 함께 배포한다. 기존 `GEMINI_API_KEY`와 `DATABASE_URL`은 유지한다.
+
+| 이름 | 유형 | 값 |
+|---|---|---|
+| `CF_ACCOUNT_ID` | Text | Gateway를 소유한 Cloudflare 계정의 32자리 ID |
+| `CF_AI_GATEWAY_ID` | Text | 생성한 Gateway ID (예: `quant-marketing-copilot`) |
+| `CF_AIG_TOKEN` | Secret | 발급한 실행 토큰 원문. Bearer 접두사는 코드가 붙인다. |
+
+3. [Google AI Studio 전용 경로](https://developers.cloudflare.com/ai-gateway/usage/providers/google-ai-studio/)로 기존 Gemini 키를 전달한다. Gateway에 Google 키를 다시 등록할 필요가 없다. 캐시와 추가 재시도는 끈다. 로그를 사용할 경우 [본문 저장](https://developers.cloudflare.com/ai-gateway/observability/logging/)을 끈다. 코드도 `cf-aig-collect-log-payload: false`를 전송한다.
+4. 기본 채팅으로 질문한 후 Worker 로그의 `model_route`에서 `gateway: true`, `model`, `fallback_index`(0부터 시작)를 확인하고 Gateway 요청 기록과 대조한다. Gateway ID와 토큰을 둘 다 제거하면 Google 직접 연결로 복귀한다. 일부만 설정하면 구성 오류를 반환한다.
+
+모델 전환은 Worker가 담당하므로 직접 연결에서도 작동한다. HTTP 429·502·503·504, 응답 시작 전 시간 초과나 연결 실패 시 같은 요청을 다음 모델에 보낸다. 이미 실행한 DB 조회는 반복하지 않는다. 성공한 모델을 해당 질문의 후속 단계에 유지하며 다음 질문은 기본 모델부터 시작한다. 인증·입력 오류, 사용자 취소, 이미 시작한 답변 스트림은 자동 전환하지 않는다. 실패한 마지막 질문은 Retry로 다시 보낼 수 있다.
 
 ## 실패 진단과 시간 로그
 
@@ -75,7 +93,7 @@ Gemini·OpenAI·Claude를 직접 연결한다. 기본 Gemini는 서버 Secret을
 - 연결: `client_disconnected`, `connection_interrupted`, `provider_connection_failed`. 클라이언트에서도 SSE가 완료되기 전에 끊기거나 fetch가 실패하면 별도 연결 오류를 표시한다. 서버에 도달하지 않은 접속 실패는 서버 로그와 연결할 ID가 없을 수 있다.
 - 전체 시간 제한: `request_timeout`. 총 180초 제한은 특정 제공자의 장애라고 단정하지 않는다.
 
-모델 요청은 **HTTP 응답 헤더를 받기 전**의 시간 초과·연결 오류 또는 HTTP 502/503/504에 한해 실패한 요청만 1회 재시도한다. 같은 직렬화 요청 본문과 Gemini thought signature를 그대로 재사용하며, agent나 DB 도구를 처음부터 실행하지 않는다. 최대 2번의 전송이므로 기존 HTTP 재시도와 중첩되지 않는다. 키·권한·할당량 오류와 사용자 취소는 재시도하지 않는다. HTTP 200 이후 스트림이 끊긴 경우도 자동 재전송하지 않아 부분 답변·도구 실행을 중복하지 않는다. 재시도 중에는 화면에 상태를 표시한다. 모델 목록 조회의 별도 재시도 정책은 이 변경 대상이 아니다. 오류 처리 중에는 진행 중인 모델 스트림도 중단해 불필요한 백그라운드 실행을 남기지 않는다.
+개인 키 모델 요청은 **HTTP 응답 헤더를 받기 전**의 시간 초과·연결 오류 또는 HTTP 502/503/504에 한해 실패한 요청만 1회 재시도한다. 같은 직렬화 요청 본문과 Gemini thought signature를 그대로 재사용하며, agent나 DB 도구를 처음부터 실행하지 않는다. 최대 2번의 전송이므로 기존 HTTP 재시도와 중첩되지 않는다. 키·권한·할당량 오류와 사용자 취소는 재시도하지 않는다. HTTP 200 이후 스트림이 끊긴 경우도 자동 재전송하지 않아 부분 답변·도구 실행을 중복하지 않는다. 재시도 중에는 화면에 상태를 표시한다. 모델 목록 조회의 별도 재시도 정책은 이 변경 대상이 아니다. 오류 처리 중에는 진행 중인 모델 스트림도 중단해 불필요한 백그라운드 실행을 남기지 않는다.
 
 이 기능은 실패 원인을 확인하기 위한 관측 정보다. 과거에 표시된 오류의 실패 단계는 소급해서 복원할 수 없다.
 

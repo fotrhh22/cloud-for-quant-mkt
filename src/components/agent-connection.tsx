@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
+import { DEFAULT_GEMINI_MODEL } from '@/lib/chat-defaults';
 import type { Provider } from '@/lib/chat-provider';
 import type { ChatModel } from '@/lib/chat-models';
 import { modelFamilies, familyModel } from '@/lib/chat-model-families';
 export type AgentConnection={mode:'default'|'custom';provider:Provider;model:string;apiKey:string;availableModels?:ChatModel[]};
-export const defaultAgentConnection:AgentConnection={mode:'default',provider:'gemini',model:'gemini-3.8-flash',apiKey:''};
+export const defaultAgentConnection:AgentConnection={mode:'default',provider:'gemini',model:DEFAULT_GEMINI_MODEL,apiKey:''};
 export default function AgentConnectionSettings({value,onChange,defaultAvailable,defaultModel,disabled}:{value:AgentConnection;onChange:(v:AgentConnection)=>void;defaultAvailable:boolean|null;defaultModel:string;disabled:boolean}){
  const [showKey,setShowKey]=useState(false);
  const [models,setModels]=useState<ChatModel[]>([]);const [loading,setLoading]=useState(false);const [modelError,setModelError]=useState('');const [reload,setReload]=useState(0);

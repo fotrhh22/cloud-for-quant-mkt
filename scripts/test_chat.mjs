@@ -3,10 +3,10 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { MockLanguageModelV4 } from 'ai/test';
-await build({entryPoints:['src/lib/chat-model-request.ts','src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-gateway.ts','src/lib/chat-model-request.ts','src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const moduleFor=name=>import(pathToFileURL(path.resolve('.next/chat-tests/'+name+'.mjs')));
 const {ChatError,providerHeaders,checkProviderResponse,requestWithRetry}=await moduleFor('lib/chat-provider');
-const {recentDateRange,chatRepository}=await moduleFor('lib/chat-context');
+const {bioExcerpt,recentDateRange,chatRepository}=await moduleFor('lib/chat-context');
 const {isAllowedChatOrigin}=await moduleFor('lib/chat-origin');
 const {listChatModels,representativeModels}=await moduleFor('lib/chat-models');
 const {createAgentTools,EvidenceStore,agentToolSchemas}=await moduleFor('lib/chat-tools');
@@ -36,6 +36,9 @@ for(const provider of ['gemini','openai','claude']){
 await assert.rejects(()=>listChatModels('openrouter',marker),e=>e.status===400);
 console.log('Origins, safe provider errors, bounded retries and representative model discovery passed.');
 
+const excerpt=bioExcerpt('A'.repeat(700)+' reinforcement learning '+'B'.repeat(700),['reinforcement learning']);
+assert(excerpt.includes('reinforcement learning')&&excerpt.length<=360);
+assert.equal(bioExcerpt(null,[]),null);
 const facultyId='11111111-1111-4111-8111-111111111111';
 const person={id:facultyId,name:'Example Researcher',university:'Example University',rank:'Professor',bio:'Research on consumer choice and experiments.'};
 const paper={id:'journal:one',title:'Language models and consumer choice',abstract:'A randomized field experiment on a platform.',journal:'Journal of Marketing Research',year:2025,publication_date:'2025-05-01',url:'https://doi.org/10.1234/example',doi:'10.1234/example',faculty_ids:[facultyId],keywords:[{id:'kw1',name:'consumer choice'}]};
@@ -56,7 +59,14 @@ const final=store.finalize('**Example Researcher** uses experiments [P1] [P999]'
 assert.equal((await suite.run('search_research',{...searchInput,from_date:'2025-02-31'})).error,'invalid_date');
 assert.equal((await suite.run('unknown',{})).error,'unknown_tool');
 assert(!agentToolSchemas.search_research.safeParse({...searchInput,limit:1000}).success);
-const budget=createAgentTools({question:'counts',store:new EvidenceStore(),repository});for(let i=0;i<8;i++)await budget.run('get_directory_stats',{});assert.equal((await budget.run('get_directory_stats',{})).error,'tool_budget_reached');assert.equal(budget.calls(),8);
+const browse=createAgentTools({question:'Recent work',store:new EvidenceStore(),repository});
+await browse.run('search_faculty',{queries:[person.name],university:null,limit:1,offset:0});
+for(const [queries,expected] of [[['*'],[]],[[person.name],[]],[[' * ','pricing'],['pricing']]]){
+ await browse.run('search_research',{...searchInput,queries,faculty_ids:[facultyId]});
+ assert.deepEqual(repoCalls.at(-1).queries,expected);
+ assert.deepEqual(repoCalls.at(-1).faculty_ids,[facultyId]);
+}
+const budget=createAgentTools({question:'counts',store:new EvidenceStore(),repository});for(let i=0;i<5;i++)await budget.run('get_directory_stats',{});assert.equal((await budget.run('get_directory_stats',{})).error,'tool_budget_reached');assert.equal(budget.calls(),5);
 const cancelled=new AbortController();cancelled.abort();await assert.rejects(()=>suite.run('get_directory_stats',{},cancelled.signal),e=>e.name==='AbortError');
 assert.deepEqual(recentDateRange('최근 3년간','2026-12-12'),{from_date:'2023-12-12',to_date:'2026-12-12'});
 assert.deepEqual(recentDateRange('past 1 year','2024-02-29'),{from_date:'2023-02-28',to_date:'2024-02-29'});
@@ -72,22 +82,42 @@ function textParts(text){return[{type:'text-start',id:'answer'},{type:'text-delt
 const options=[];let step=0;const events=[];
 const model=new MockLanguageModelV4({doStream:async input=>{
  options.push(input);step++;
- if(step===1)return modelResult([toolPart('search_research',{...searchInput,queries:['nothing']})],'tool-calls');
+ if(step===1)return modelResult([toolPart('search_research',{...searchInput,queries:['nothing']}),toolPart('get_directory_stats',{},'stats')],'tool-calls');
  if(step===2){assert(JSON.stringify(input.prompt).includes('"papers":[]'));return modelResult([toolPart('search_research',searchInput,'call-2')],'tool-calls');}
- if(step===3){assert(JSON.stringify(input.prompt).includes('Language models and consumer choice'));return modelResult([toolPart('get_research',{research_id:'P1'},'call-3')],'tool-calls');}
+ assert(JSON.stringify(input.prompt).includes('Language models and consumer choice'));
  return modelResult(textParts('**Example Researcher** studies consumer choice using an experiment [P1].'));
 }});
 const answer=await runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'Find related work'}],repository,model,emit:event=>events.push(event)});
-assert.equal(step,4);assert.equal(options[0].toolChoice.type,'required');assert.equal(options[3].toolChoice.type,'none');assert.equal(answer.papers.length,1);assert.deepEqual(answer.facultyIds,[facultyId]);assert.equal(answer.timing.tools,3);assert(events.filter(e=>e.type==='text').length>=2);assert(!answer.text.startsWith('{'));
+assert.equal(step,3);assert.equal(options[0].toolChoice.type,'required');assert.equal(options[2].toolChoice.type,'none');assert.equal(answer.papers.length,1);assert.deepEqual(answer.facultyIds,[facultyId]);assert.equal(answer.timing.tools,3);assert(events.filter(e=>e.type==='text').length>=2);assert(!answer.text.startsWith('{'));
 let shortSteps=0;
 const shortModel=new MockLanguageModelV4({doStream:async()=>++shortSteps===1?modelResult([toolPart('get_directory_stats',{})],'tool-calls'):modelResult(textParts('There are 331 faculty.'))});
 const short=await runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'How many faculty?'}],repository,model:shortModel,emit:()=>{}});assert.equal(shortSteps,2);assert.equal(short.timing.tools,1);
 const interrupted=new MockLanguageModelV4({doStream:async()=>modelResult(textParts('unfinished'),'interrupted')});
 await assert.rejects(()=>runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'question'}],repository,model:interrupted,emit:()=>{}}),e=>e.status===502);
-console.log('Agent independently retries an empty search, reads details and streams a final answer; simple questions stop after one lookup; final step and interruption handling are enforced.');
+console.log('Agent independently batches lookups, retries an empty search and streams a final answer; simple questions stop after one lookup; final step and interruption handling are enforced.');
 
 // Test actual provider adapters against native tool-call SSE fixtures.
 function nativeSse(frames){const bytes=new TextEncoder().encode(frames.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join(''));return new Response(new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=11)c.enqueue(bytes.slice(i,i+11));c.close();}}),{headers:{'Content-Type':'text/event-stream'}});}
+// The old Gemini request sent function declarations with NONE, which still produced tool calls.
+{
+ const connection={provider:'gemini',model:'gemini-test',apiKey:marker};
+ let calls=0;
+ const adapter=createAgentModel(connection,async(_url,{body})=>{
+  calls++;
+  const req=JSON.parse(body);
+  if(calls===3){
+   assert(!req.tools?.length);
+   assert(!body.includes('functionResponse')&&!body.includes('functionCall'));
+   for(const field of ['previous message','Which papers?','Example Researcher','Language models and consumer choice','P1'])assert(body.includes(field));
+   return nativeSse([{candidates:[{content:{role:'model',parts:[{text:'Example Researcher [P1]'}]},finishReason:'STOP'}]}]);
+  }
+  const fn=calls===1?{name:'search_faculty',args:{queries:['Example'],university:null,offset:0,limit:3}}:{name:'search_research',args:searchInput};
+  return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:fn,thoughtSignature:'sig'}]},finishReason:'STOP'}]}]);
+ });
+ const result=await runResearchAgent({connection,model:adapter,repository,conversation:[{role:'user',content:'previous message'},{role:'assistant',content:'Example Researcher'},{role:'user',content:'Which papers?'}],emit:()=>{}});
+ assert.equal(calls,3);assert.equal(result.timing.tools,2);assert.equal(result.papers[0].ref,'P1');
+ assert.equal(chatFailure({name:'AI_ToolChoiceViolationError'}).details.code,'model_tool_choice_violation');
+}
 for(const provider of ['gemini','claude','openai']){
  const modelName=provider==='gemini'?'gemini-3.8-flash':provider==='claude'?'claude-sonnet-5-5':'gpt-6.2-sol';
  let requestCount=0;
@@ -216,6 +246,9 @@ console.log('SSE route reports correlated provider 503 after bounded retries and
  },trace,{headersTimeoutMs:10}),e=>e.details?.code==='model_timeout'&&e.details?.timeoutKind==='headers');
  assert.equal(rejectedAttempts,2);
  for(const status of [400,401,403,429]){let calls=0;const response=await requestModel('https://example.test',{body},async()=>{calls++;return new Response('',{status});},trace);assert.equal(response.status,status);assert.equal(calls,1);}
+ let initialCalls=0;
+ const initial=await requestModel('https://example.test',{body},async()=>{initialCalls++;return new Response('',{status:503});},trace,{retryOnce:false});
+ assert.equal(initial.status,503);assert.equal(initialCalls,1);
  const aborted=new AbortController();aborted.abort();let cancelledCalls=0;
  await assert.rejects(()=>requestModel('https://example.test',{body,signal:aborted.signal},async()=>{cancelledCalls++;return Response.json({});},trace),e=>e.name==='AbortError');assert.equal(cancelledCalls,0);
  let streamCalls=0;
@@ -237,10 +270,83 @@ console.log('SSE route reports correlated provider 503 after bounded retries and
 }
 console.log('Input-size logs, exactly one pre-response retry, identical Gemini payload/signature reuse, one database lookup and no retries after streaming/auth/cancellation passed.');
 
+// Use real SDK serialization, with only the network transport replaced.
+{
+ const {siteGeminiRequest}=await moduleFor('lib/chat-gateway');
+ const saved={...process.env};
+ const primary='gemini-3.1-flash-lite', second='gemini-3.5-flash-lite', last='gemini-3.8-flash';
+ const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+primary+':streamGenerateContent?alt=sse';
+ const connection={provider:'gemini',model:primary,apiKey:marker};
+ try{
+  delete process.env.GEMINI_CHAT_MODEL;
+  delete process.env.CF_AI_GATEWAY_ID;
+  delete process.env.CF_AIG_TOKEN;
+  assert.equal((await (await GET()).json()).defaultModel,primary);
+  const direct=siteGeminiRequest(primary,async(url,init)=>{
+   assert.equal(url,endpoint);assert(!init.headers.has('cf-aig-authorization'));
+   return new Response('ok');
+  });
+  assert.equal(await (await direct(endpoint,{})).text(),'ok');
+  process.env.CF_ACCOUNT_ID='a'.repeat(32);
+  process.env.CF_AI_GATEWAY_ID='test-gateway';
+  assert.throws(()=>siteGeminiRequest(primary,fetch),e=>e.details.code==='gateway_config');
+  process.env.CF_AIG_TOKEN='test-gateway-credential';
+  const seen=[],records=[];
+  const trace=new ChatDiagnostics('gemini',e=>records.push(e));
+  const adapter=createAgentModel(connection,async(url,init)=>{
+   const h=new Headers(init.headers);
+   assert.equal(h.get('cf-aig-authorization'),'Bearer test-gateway-credential');
+   assert.equal(h.get('cf-aig-collect-log-payload'),'false');
+   assert.equal(h.get('x-goog-api-key'),marker);
+   assert.equal(url,endpoint.replace('https://generativelanguage.googleapis.com','https://gateway.ai.cloudflare.com/v1/'+'a'.repeat(32)+'/test-gateway/google-ai-studio').replace(primary,[primary,second,second,last][seen.length]));
+   seen.push(init.body);
+   if(seen.length===1)return new Response('',{status:429});
+   if(seen.length===2)return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:{name:'get_directory_stats',args:{}},thoughtSignature:'s'}]},finishReason:'STOP'}]}]);
+   if(seen.length===3)return new Response('',{status:503});
+   return nativeSse([{candidates:[{content:{role:'model',parts:[{text:'331 faculty'}]},finishReason:'STOP'}]}]);
+  },trace,undefined,true);
+  const result=await runResearchAgent({connection,model:adapter,conversation:[{role:'user',content:'How many faculty?'}],diagnostics:trace,repository,emit:()=>{}});
+  assert.equal(result.text,'331 faculty');assert.equal(result.timing.tools,1);
+  assert.equal(seen.length,4);assert.equal(seen[0],seen[1]);assert.equal(seen[2],seen[3]);assert(seen[3].includes('functionResponse'));
+  assert.equal(trace.activeModel,last);assert(!JSON.stringify(records).includes('test-gateway-credential'));
+  for(const status of [400,401,403,404,429,502,503,504]){
+   let count=0;
+   const send=siteGeminiRequest(primary,async()=>{count++;return new Response('',{status});});
+   assert.equal((await send(endpoint,{})).status,status);assert.equal(count,status===429||status>=500?3:1);
+  }
+  let attempts=0;
+  const timed=siteGeminiRequest(primary,async(url,init)=>{
+   if(++attempts===1)return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason)));
+   assert(url.includes(second));return new Response('recovered');
+  },undefined,undefined,15);
+  assert.equal(await (await timed(endpoint,{})).text(),'recovered');
+  const controller=new AbortController();let cancelled=0;
+  const stop=siteGeminiRequest(primary,async()=>{cancelled++;controller.abort();throw controller.signal.reason;});
+  await assert.rejects(()=>stop(endpoint,{signal:controller.signal}));assert.equal(cancelled,1);
+  let streams=0;
+  const partial=siteGeminiRequest(primary,async()=>{
+   streams++;return new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array([1]));},pull(c){c.error(new Error('interrupted'));}}));
+  });
+  await assert.rejects(() => partial(endpoint,{}).then(r=>r.text()));assert.equal(streams,1);
+  const custom=createAgentModel(connection,async(url,init)=>{
+   assert.equal(url,endpoint);assert(!new Headers(init.headers).has('cf-aig-authorization'));
+   return nativeSse([{candidates:[{content:{role:'model',parts:[{text:'Direct'}]},finishReason:'STOP'}]}]);
+  });
+  const directResult=await custom.doStream({prompt:[{role:'user',content:[{type:'text',text:'hello'}]}]});
+  for await(const part of directResult.stream)assert.notEqual(part.type,'error');
+ }finally{
+  for(const key of ['CF_ACCOUNT_ID','CF_AI_GATEWAY_ID','CF_AIG_TOKEN','GEMINI_CHAT_MODEL']){
+   if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];
+  }
+ }
+ console.log('Gateway isolation, fallback order, sticky model, cancellation, deadline and streaming checks passed.');
+}
+
 if(process.argv.includes('--live-db')){
  const {default:nextEnv}=await import('@next/env');nextEnv.loadEnvConfig(process.cwd());
  const people=await chatRepository.searchFaculty({queries:['Anna Tuchman'],limit:2});assert(people.faculty.some(f=>f.name==='Anna Tuchman'));
  const research=await chatRepository.searchResearch({queries:['generative AI','large language model'],...recentDateRange('최근 3년간'),limit:8});assert(research.papers.length);assert(research.faculty.length);
+ assert(research.papers.every(p=>(p.abstract?.length??0)<=500&&p.keywords.length<=5));
  assert.equal(new Set(research.papers.map(p=>p.title.toLowerCase())).size,research.papers.length);
  const paperDetail=await chatRepository.getResearch(research.papers[0].id);assert.equal(paperDetail.papers.length,1);
  const bio=await chatRepository.getFaculty(people.faculty[0].id);assert.equal(bio.faculty[0].name,'Anna Tuchman');
