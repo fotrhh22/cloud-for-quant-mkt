@@ -13,7 +13,7 @@ const {createAgentTools,EvidenceStore,agentToolSchemas}=await moduleFor('lib/cha
 const {runResearchAgent,createAgentModel}=await moduleFor('lib/chat-agent');
 const {readSse,ChatConnectionError}=await moduleFor('lib/chat-events');
 const {ChatDiagnostics,chatFailure}=await moduleFor('lib/chat-diagnostics');
-const {requestModel,modelInputSize}=await moduleFor('lib/chat-model-request');
+const {requestModel}=await moduleFor('lib/chat-model-request');
 const {chatConversation}=await moduleFor('lib/chat-history');
 const marker='test-key-not-a-real-secret';
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
@@ -177,10 +177,7 @@ console.log('Chat and model-list routes retain configuration, origin and request
  const timeoutRepo={...repository,searchResearch:async()=>{throw new DOMException(marker,'TimeoutError');}};
  const timed=createAgentTools({question:marker,store:new EvidenceStore(),diagnostics:trace,repository:timeoutRepo});
  assert.equal((await timed.run('search_research',searchInput)).error,'search_timeout');
- assert.equal(records.filter(r=>r.event==='tool_end'&&r.outcome==='error').length,2);
- assert(records.filter(r=>r.event==='tool_end').every(r=>Number.isFinite(r.stage_ms)));
  let attempt=0;await requestWithRetry('https://example.test',{},async()=>++attempt<3?new Response('',{status:503}):Response.json({}),async()=>{},event=>trace.providerAttempt(event));
- assert.deepEqual(records.filter(r=>r.event==='provider_attempt').map(r=>r.http_status),[503,503,200]);
  let failedSteps=0;
  const failedModel=new MockLanguageModelV4({doStream:async()=>++failedSteps===1?modelResult([toolPart('search_research',searchInput)],'tool-calls'):modelResult(textParts('No matching research exists.'))});
  await assert.rejects(()=>runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:marker}],repository:timeoutRepo,diagnostics:trace,model:failedModel,emit:()=>{}}),e=>e.details?.category==='search'&&e.details?.code==='search_timeout');
@@ -194,7 +191,11 @@ console.log('Chat and model-list routes retain configuration, origin and request
  const resetBody=new ReadableStream({pull(c){c.error(new Error(marker));}});
  await assert.rejects(async()=>{for await(const _ of readSse(resetBody)){}},e=>e instanceof ChatConnectionError&&!e.message.includes(marker));
  trace.failure(chatFailure(new DOMException('Step timeout of 65ms exceeded','TimeoutError')));
- assert.equal(records.filter(r=>r.event==='request_failed').length,1);
+ const summaries=records.filter(r=>r.event==='request_failed');
+ assert.equal(summaries.length,1);
+ assert.equal(summaries[0].searches.filter(s=>s.outcome==='error').length>=2,true);
+ assert(summaries[0].searches.every(s=>Number.isFinite(s.ms)));
+ assert.deepEqual(summaries[0].attempts.map(a=>a.http_status),[503,503,200]);
  assert(!JSON.stringify(records).includes(marker));
 }
 console.log('Diagnostics distinguish model deadlines, failed/timeout database lookups and disconnections; search recovery and sanitized per-tool/retry timing passed.');
@@ -212,7 +213,7 @@ console.log('Diagnostics distinguish model deadlines, failed/timeout database lo
   const failure=frames.find(f=>f.type==='error');
   assert.equal(attempts,2);assert.equal(failure.category,'model');assert.equal(failure.code,'model_server_error');assert(failure.elapsedMs>=900);assert(failure.error.includes('reference'));
   const logs=records.filter(r=>r[0]==='chat_diagnostic').map(r=>r[1]);
-  assert.equal(logs.filter(r=>r.event==='provider_attempt').length,2);
+  assert.equal(logs.find(r=>r.event==='request_failed').attempts.length,2);
   assert(logs.some(r=>r.event==='request_failed'&&r.upstream_status===503&&r.stage==='model_wait'));
   globalThis.fetch=async(_url,options)=>new Promise((resolve,reject)=>{if(options.signal?.aborted)reject(options.signal.reason);else options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true});});
   const cancelledResponse=await post({mode:'custom',provider:'gemini',model:'gemini-test',apiKey:marker,messages:[{role:'user',content:marker}]});
@@ -230,7 +231,6 @@ console.log('SSE route reports correlated provider 503 after bounded retries and
 {
  const logs=[];const trace=new ChatDiagnostics('gemini',record=>logs.push(record));
  const body=JSON.stringify({contents:[{parts:[{functionResponse:{name:'search_research',response:{papers:[{title:'한글 '+marker}]}}}]}],tools:[{functionDeclarations:[{name:'search_research'}]}]});
- const size=modelInputSize(body);assert.equal(size.toolResults,1);assert(size.bodyBytes>size.bodyChars);assert(size.toolResultChars>0);
  const seen=[];let attempt=0;
  const response=await requestModel('https://example.test',{method:'POST',body},async(_url,options)=>{
   seen.push(options.body);attempt++;
@@ -238,8 +238,7 @@ console.log('SSE route reports correlated provider 503 after bounded retries and
   return Response.json({ok:true});
  },trace,{headersTimeoutMs:10,wait:async()=>{}});
  assert.equal(response.status,200);assert.equal(attempt,2);assert.deepEqual(seen,[body,body]);
- assert(logs.some(r=>r.event==='model_retry'&&r.reused_tool_results===1));
- const input=logs.find(r=>r.event==='model_input');assert.equal(input.request_body_bytes,size.bodyBytes);assert.equal(input.tool_results,1);
+ assert(logs.some(r=>r.event==='model_retry'&&r.reason==='response_headers_timeout'));
  let rejectedAttempts=0;
  await assert.rejects(()=>requestModel('https://example.test',{body},async(_url,options)=>{
   rejectedAttempts++;return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
@@ -265,10 +264,10 @@ console.log('SSE route reports correlated provider 503 after bounded retries and
  },trace);
  const answer=await runResearchAgent({connection:{provider:'gemini',model:'gemini-test',apiKey:marker},conversation:[{role:'user',content:'Find related research'}],model:nativeModel,diagnostics:trace,repository:{...repository,searchResearch:async input=>{lookupCalls++;return repository.searchResearch(input);}},emit:()=>{}});
  assert.equal(providerCalls,3);assert.equal(lookupCalls,1);assert.equal(answer.papers.length,1);
- assert(logs.some(r=>r.event==='model_usage'&&r.input_tokens===120));
+ trace.success();assert(logs.at(-1).usage.some(r=>r.input_tokens===120));
  assert(!JSON.stringify(logs).includes(marker));
 }
-console.log('Input-size logs, exactly one pre-response retry, identical Gemini payload/signature reuse, one database lookup and no retries after streaming/auth/cancellation passed.');
+console.log('Summary logs, exactly one pre-response retry, identical Gemini payload/signature reuse, one database lookup and no retries after streaming/auth/cancellation passed.');
 
 // Use real SDK serialization, with only the network transport replaced.
 {
@@ -309,6 +308,12 @@ console.log('Input-size logs, exactly one pre-response retry, identical Gemini p
   const result=await runResearchAgent({connection,model:adapter,conversation:[{role:'user',content:'How many faculty?'}],diagnostics:trace,repository,emit:()=>{}});
   assert.equal(result.text,'331 faculty');assert.equal(result.timing.tools,1);
   assert.equal(seen.length,4);assert.equal(seen[0],seen[1]);assert.equal(seen[2],seen[3]);assert(seen[3].includes('functionResponse'));
+  trace.success();
+  assert.equal(records.length,1);
+  assert.equal(records[0].gateway,true);
+  assert.deepEqual(records[0].attempts.map(a=>a.model),[primary,second,second,last]);
+  assert.equal(records[0].searches.length,1);
+  assert(Number.isFinite(records[0].first_text_ms));
   assert.equal(trace.activeModel,last);assert(!JSON.stringify(records).includes('test-gateway-credential'));
   // Exercise the real Google adapter with HTTP 200 and malformed SSE.
   for(const scenario of ['recover','partial','second_failure','personal','filtered','no_evidence']){

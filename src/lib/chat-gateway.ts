@@ -58,7 +58,7 @@ export function siteGeminiRequest(primary:string, request:typeof fetch, trace?:C
       init.signal?.throwIfAborted();
       const model = models[index];
       const target = (gateway?.base ?? url.origin)+'/v1beta/models/'+model+':streamGenerateContent'+url.search;
-      trace?.modelRoute(model,Boolean(gateway),index);
+      trace?.modelRoute(model,Boolean(gateway));
       const last = index===models.length-1;
       try {
         const response = await requestModel(target,{...init,headers,redirect:'manual'},

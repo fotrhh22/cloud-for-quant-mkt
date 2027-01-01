@@ -102,7 +102,7 @@ export async function runResearchAgent({connection,conversation,signal,emit,repo
      if(suite.failureCount()&&!suite.successes())throw suite.lastFailure();
      if(trace.snapshot().stage==='model_wait')trace.begin('model_stream');
      const delta=part.text.slice(0,18000-text.length);if(!delta)continue;
-     if(firstText===undefined)firstText=Math.round(performance.now()-started);
+     if(firstText===undefined){firstText=Math.round(performance.now()-started);trace.firstText();}
      text+=delta;emit({type:'text',delta});
     }else if(part.type==='error')throw part.error;
     else if(part.type==='abort')throw {name:/timeout/i.test(part.reason??'')?'TimeoutError':'AbortError',message:part.reason};

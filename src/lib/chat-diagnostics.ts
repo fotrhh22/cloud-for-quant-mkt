@@ -1,6 +1,7 @@
 import { ChatError, type ChatStage, type Provider } from './chat-provider';
 
-export type DiagnosticRecord=Record<string,string|number|boolean|undefined>;
+type Metadata=Record<string,string|number|boolean|undefined>;
+export type DiagnosticRecord=Record<string,Metadata[string]|Metadata[]>;
 type Sink=(record:DiagnosticRecord)=>void;
 const stageLabels:Record<ChatStage,string>={request:'Request',model_discovery:'Model selection',model_wait:'Model response',model_stream:'Model response stream',search:'Database search',response:'Answer delivery'};
 
@@ -32,23 +33,27 @@ export class ChatDiagnostics{
  private started=performance.now();private stageStarted=this.started;
  private stage:ChatStage='request';private stepStarted=this.started;private step=0;private sequence=0;private ended=false;
  private active=new Map<number,{tool:string;started:number}>();
- constructor(private provider:Provider|undefined,private sink:Sink=record=>console.info('chat_diagnostic',record)){
-  this.write('request_start');
- }
+ constructor(private provider:Provider|undefined,private sink:Sink=record=>console.info('chat_diagnostic',record)){}
  setProvider(provider:Provider){this.provider=provider;}
- begin(stage:ChatStage,step=this.step){if(step!==this.step){this.stepStarted=performance.now();this.lastProviderStatus=undefined;}this.stage=stage;this.stageStarted=performance.now();this.step=step;this.write('stage_start');}
+ begin(stage:ChatStage,step=this.step){if(step!==this.step){this.stepStarted=performance.now();this.lastProviderStatus=undefined;}this.stage=stage;this.stageStarted=performance.now();this.step=step;}
  snapshot(){
   const active=[...this.active.values()].at(-1);
   return{stage:active?'search' as const:this.stage,stage_ms:Math.round(performance.now()-(active?.started??this.stageStarted)),step:this.step,step_ms:Math.round(performance.now()-this.stepStarted),tool:active?.tool};
  }
- startTool(tool:string){const id=++this.sequence;this.active.set(id,{tool,started:performance.now()});this.write('tool_start');return id;}
+ startTool(tool:string){const id=++this.sequence;this.active.set(id,{tool,started:performance.now()});return id;}
  endTool(id:number,outcome:'success'|'rejected'|'error',error?:ChatError){
   const active=this.active.get(id);if(!active)return;
   const duration=Math.round(performance.now()-active.started);
   if(error)error.details={...error.details,stage:'search',stageMs:duration};
-  this.write('tool_end',{stage:'search',stage_ms:duration,tool:active.tool,outcome,category:error?.details.category,code:error?.details.code,timeout_kind:error?.details.timeoutKind});
+  this.searches.push({step:this.step,ms:duration,tool:active.tool,outcome,category:error?.details.category,code:error?.details.code,timeout_kind:error?.details.timeoutKind});
   this.active.delete(id);
  }
+ private searches:Metadata[]=[];
+ private attempts:Metadata[]=[];
+ private usage:Metadata[]=[];
+ private gateway?:boolean;
+ private firstTextMs?:number;
+ firstText(){this.firstTextMs??=Math.round(performance.now()-this.started);}
  activeModel?:string;
  lastProviderStatus?:number;
  sdkFailure(error:unknown, failure:ChatError, emitted:boolean, retryModel?:string){
@@ -57,24 +62,28 @@ export class ChatDiagnostics{
    code:failure.details.code,exception_chain:errorNames(error).join('>')||'unknown',
    text_emitted:emitted,retry_model:retryModel});
  }
- modelRoute(model:string,gateway:boolean,fallbackIndex:number){
+ modelRoute(model:string,gateway:boolean){
   this.activeModel=model;this.lastProviderStatus=undefined;
-  this.write('model_route',{model,gateway,fallback_index:fallbackIndex});
+  this.gateway=gateway;
  }
  providerAttempt(event:{attempt:number;httpStatus:number;durationMs:number;retry:boolean}){
   this.lastProviderStatus=event.httpStatus;
-  this.write('provider_attempt',{attempt:event.attempt,http_status:event.httpStatus||undefined,network_error:event.httpStatus===0,attempt_ms:event.durationMs,retry:event.retry});
+  this.attempts.push({step:this.step,model:this.activeModel,http_status:event.httpStatus||undefined,ms:event.durationMs});
  }
- modelInput(size:{bodyChars:number;bodyBytes:number;messages:number;toolResults:number;toolResultChars:number;toolSchemaBytes:number}){
-  this.write('model_input',{request_body_chars:size.bodyChars,request_body_bytes:size.bodyBytes,message_count:size.messages,tool_results:size.toolResults,tool_result_chars:size.toolResultChars,tool_schema_bytes:size.toolSchemaBytes});
+ modelRetry(reason:string,toolResults?:number){
+  this.write('model_retry',{reason,reused_tool_results:toolResults});
  }
- modelRetry(reason:string,toolResults:number){this.write('model_retry',{retry_number:1,reason,reused_tool_results:toolResults,reused_search_results:toolResults>0});}
- modelUsage(inputTokens:number|undefined,outputTokens:number|undefined,finishReason?:string){this.write('model_usage',{finish_reason:finishReason,input_tokens:inputTokens,output_tokens:outputTokens});}
+ modelUsage(inputTokens:number|undefined,outputTokens:number|undefined,finishReason?:string){
+  this.usage.push({step:this.step,finish_reason:finishReason,input_tokens:inputTokens,output_tokens:outputTokens});
+ }
+ private summary(){
+  return {gateway:this.gateway,first_text_ms:this.firstTextMs,attempts:this.attempts,searches:this.searches,usage:this.usage};
+ }
  failure(error:ChatError){
   if(this.ended)return;this.ended=true;
-  this.write('request_failed',{stage:error.details.stage??this.snapshot().stage,stage_ms:error.details.stageMs??this.snapshot().stage_ms,category:error.details.category??'internal',code:error.details.code??'internal_error',http_status:error.status,upstream_status:error.details.upstreamStatus,timeout_kind:error.details.timeoutKind});
+  this.write('request_failed',{...this.summary(),stage:error.details.stage??this.snapshot().stage,stage_ms:error.details.stageMs??this.snapshot().stage_ms,category:error.details.category??'internal',code:error.details.code??'internal_error',http_status:error.status,upstream_status:error.details.upstreamStatus,timeout_kind:error.details.timeoutKind});
  }
- success(){if(this.ended)return;this.ended=true;this.write('request_complete');}
+ success(){if(this.ended)return;this.ended=true;this.write('request_complete',this.summary());}
  publicFailure(error:ChatError){
   return{error:`${error.message} (${stageLabels[error.details.stage??this.snapshot().stage]}, ${Math.round((performance.now()-this.started)/1000)}s; reference ${this.requestId.slice(0,8)})`,
    category:error.details.category??'internal',code:error.details.code??'internal_error',stage:error.details.stage??this.snapshot().stage,elapsedMs:Math.round(performance.now()-this.started),requestId:this.requestId};

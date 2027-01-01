@@ -52,7 +52,7 @@ Secret 값은 대화형 입력창에 넣는다. CLI 배포는 실제 서비스 �
 
 `wrangler.jsonc`에 `observability.enabled: true`를 설정했다. 이 설정을 포함한 새 Worker가 배포된 뒤 Cloudflare **Workers & Pages → quant-marketing-cloud → Observability**에서 `chat_diagnostic` 또는 화면 오류의 reference ID를 검색한다. 저장 로그는 수집 지연이 있을 수 있다. [Cloudflare 공식 Workers Logs 안내](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 
-먼저 `event: request_failed`의 `category`, `code`, `stage`, `elapsed_ms`, `stage_ms`를 확인한다. 같은 `request_id`의 `model_route`와 `provider_attempt`를 보면 503 재시도 여부·각 시도 시간, `tool_end`를 보면 DB 검색 실패·시간 초과·복구를 확인할 수 있다. 성공한 요청 중 일부 검색만 실패한 경우도 `tool_end`에 남는다. 구체적인 필드와 오류 코드는 [Copilot 진단 문서](RESEARCH_COPILOT.md#실패-진단과-시간-로그)를 따른다.
+먼저 `event: request_failed`의 `category`, `code`, `stage`, `elapsed_ms`, `stage_ms`를 확인한다. 요약의 `attempts`에서 모델 전환과 HTTP 상태, `searches`에서 도구별 검색 결과를 확인한다. 같은 요청 ID의 `sdk_failure`와 `model_retry`를 대조해 예외와 복구 경로를 추적한다. 구체적인 필드와 오류 코드는 [Copilot 진단 문서](RESEARCH_COPILOT.md#실패-진단과-시간-로그)를 따른다.
 
 ## 월간 GitHub Actions
 

@@ -41,7 +41,6 @@ export async function POST(request:Request){
   if(request.signal.aborted)disconnected();
   const stream=new ReadableStream<Uint8Array>({
    start(controller){void (async()=>{
-    const started=performance.now();
     const emit=(event:Record<string,unknown>)=>{if(!closed&&!signal.aborted){try{controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));}catch{closed=true;disconnected();}}};
     try{
      emit({type:'status',text:'Understanding your question…'});
@@ -57,7 +56,6 @@ export async function POST(request:Request){
      trace.begin('response');
      emit({type:'done',...answer,provider:connection.provider,model:trace.activeModel??connection.model,requestId:trace.requestId});
      if(!signal.aborted)trace.success();
-     console.info('chat_timing',{request_id:trace.requestId,provider:connection.provider,...timing,total_ms:Math.round(performance.now()-started)});
     }catch(error){
      const failure=chatFailure(error,{stage:trace.snapshot().stage,signal});trace.failure(failure);
      if(!signal.aborted)emit({type:'error',...trace.publicFailure(failure)});

@@ -9,7 +9,7 @@ module.exports = class Copilot {
   id(){ return 'copilot-gemini'; }
   async callApi(prompt){
     const {runResearchAgent,createAgentModel}=await import(resolve('.next/chat-tests/lib/chat-agent.mjs'));
-    const {ChatDiagnostics}=await import(resolve('.next/chat-tests/lib/chat-diagnostics.mjs'));
+    const {ChatDiagnostics,chatFailure}=await import(resolve('.next/chat-tests/lib/chat-diagnostics.mjs'));
     const events=[];
     const diagnostics=new ChatDiagnostics('gemini', e=>events.push(e));
     const start=performance.now();
@@ -30,9 +30,11 @@ module.exports = class Copilot {
     try{
       const answer=await runResearchAgent({connection,model:createAgentModel(connection,monitoredFetch,diagnostics,undefined,false),
         siteDefault:false,diagnostics,conversation:[{role:'user',content:prompt}],emit:()=>{}});
+      diagnostics.success();
       save({answer});
       return {output:answer.text,metadata:{...answer.timing,links:answer.papers.length,faculty:answer.facultyIds.length}};
     } catch(e){
+      diagnostics.failure(chatFailure(e,{stage:diagnostics.snapshot().stage}));
       const error=e.details?.code||e.name;
       save({error,status:e.status});
       return {error};

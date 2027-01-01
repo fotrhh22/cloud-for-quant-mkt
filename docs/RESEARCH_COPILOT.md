@@ -65,7 +65,7 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 | `CF_AIG_TOKEN` | Secret | 발급한 실행 토큰 원문. Bearer 접두사는 코드가 붙인다. |
 
 3. [Google AI Studio 전용 경로](https://developers.cloudflare.com/ai-gateway/usage/providers/google-ai-studio/)로 기존 Gemini 키를 전달한다. Gateway에 Google 키를 다시 등록할 필요가 없다. 캐시와 추가 재시도는 끈다. 로그를 사용할 경우 [본문 저장](https://developers.cloudflare.com/ai-gateway/observability/logging/)을 끈다. 코드도 `cf-aig-collect-log-payload: false`를 전송한다.
-4. 기본 채팅으로 질문한 후 Worker 로그의 `model_route`에서 `gateway: true`, `model`, `fallback_index`(0부터 시작)를 확인하고 Gateway 요청 기록과 대조한다. Gateway ID와 토큰을 둘 다 제거하면 Google 직접 연결로 복귀한다. 일부만 설정하면 구성 오류를 반환한다.
+4. 기본 채팅으로 질문한 후 Worker 요약 로그에서 `gateway: true`와 `attempts`의 모델 순서를 확인하고 Gateway 요청 기록과 대조한다. Gateway ID와 토큰을 둘 다 제거하면 Google 직접 연결로 복귀한다. 일부만 설정하면 구성 오류를 반환한다.
 
 모델 전환은 Worker가 담당하므로 직접 연결에서도 작동한다. HTTP 429·502·503·504, 응답 시작 전 시간 초과나 연결 실패 시 같은 요청을 다음 모델에 보낸다. 이미 실행한 DB 조회는 반복하지 않는다. 성공한 모델을 해당 질문의 후속 단계에 유지하며 다음 질문은 기본 모델부터 시작한다. 인증·입력 오류, 사용자 취소, 이미 시작한 답변 스트림은 자동 전환하지 않는다. 실패한 마지막 질문은 Retry로 다시 보낼 수 있다.
 
@@ -79,12 +79,12 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 | `elapsed_ms` | 요청 시작부터의 전체 시간 |
 | `stage_ms` / `step_ms` | 현재 단계 시간 / 해당 모델 step 시작부터의 시간 |
 | `step` / `tool` | 모델 호출 단계 번호 / 실행한 검색·상세 조회 도구 이름 |
-| `attempt`, `attempt_ms`, `http_status`, `retry` | 제공자 HTTP 응답까지의 시도별 시간·상태·재시도 여부 |
+| `attempts` | 시도 순서대로 모델 단계, 모델명(기본 연결), HTTP 상태와 대기 시간(ms) |
 | `category`, `code`, `upstream_status`, `timeout_kind` | 실패 원인 분류·코드·제공자 상태·시간 제한 종류 |
 
-로그 이벤트는 `request_start`, `stage_start`, `provider_attempt`, `tool_start`, `tool_end`, `request_complete`, `request_failed`다. 병렬 검색은 도구별 시간을 따로 기록한다. HTTP 응답을 받기 전에 연결이 실패하면 해당 시도의 `network_error`는 true이고 HTTP 상태는 없다. 성공한 요청의 기존 `chat_timing`에도 같은 ID를 기록한다.
+요청당 `request_complete` 또는 `request_failed` 한 건으로 집계한다. `first_text_ms`는 서버 첫 출력, `searches`는 병렬 실행을 포함한 도구별 소요 시간과 결과, `usage`는 단계별 종료 사유와 제공자가 반환한 토큰 수다. HTTP 응답을 얻지 못한 시도는 상태 코드가 없다.
 
-`model_input`은 각 네이티브 모델 요청의 `request_body_bytes`, `request_body_chars`, `message_count`, `tool_results`, `tool_result_chars`, `tool_schema_bytes`를 기록한다. 요청 JSON 전체 크기에는 도구 스키마·모델 설정도 포함된다. 문자 수로 토큰을 추정하지 않는다. 모델이 사용량을 반환한 단계만 `model_usage.input_tokens/output_tokens`에 실제 토큰 수를 남긴다. `model_retry`의 `reused_tool_results`는 재전송 본문에 들어 있는 도구 결과 개수다. 본문·검색 결과 내용 자체는 로그에 넣지 않는다.
+예외 발생 시 `sdk_failure`의 `exception_chain`, `code`, `upstream_status`, `text_emitted`, `retry_model`을 확인한다. 기본 Gemini에서 검색 성공 후 HTTP 200 스트림이 첫 텍스트 전에 복구 가능한 오류로 실패하면 기존 근거만으로 다음 모델이 한 번 답변한다. `model_retry`에 재사용한 결과 수를 남긴다. 복구 성공 여부는 같은 ID의 최종 요약에서 확인한다.
 
 오류 분류:
 
@@ -138,6 +138,6 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 
 ## 검증
 
-`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 추가로 503 재시도 소진, 모델 timeout 종류, DB 실패·timeout·복구, 연결 취소와 SSE 단절, 단계·시도별 시간 및 로그의 비밀 값 미포함을 모의 검증한다. 입력 바이트·문자 수, 응답 전 재시도 1회 상한, Gemini의 동일 본문·thought signature 재전송, 실패한 두 번째 모델 요청을 재시도해도 DB 조회는 1번인 통합 사례를 검사한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
+`node scripts/test_chat.mjs`는 도구 검증·검색 재시도·참조 일관성·단계/시간 제한·중단 처리·제공업체 native tool-call 및 스트리밍 fixture·키 노출 방지·API origin/입력 제한을 검사한다. 추가로 503 재시도 소진, 모델 timeout 종류, DB 실패·timeout·복구, 연결 취소와 SSE 단절, 단계·시도별 시간 및 로그의 비밀 값 미포함을 모의 검증한다. 요청별 요약, 응답 전 재시도 1회 상한, Gemini의 동일 본문·thought signature 재전송, 실패한 두 번째 모델 요청을 재시도해도 DB 조회는 1번인 통합 사례를 검사한다. 기본 실행은 실제 유료 모델 호출이 아니다. `--live-db`는 공통 저장소의 실제 Neon 읽기 검증을 추가한다.
 
 Bio/논문 생성·갱신은 [데이터 파이프라인](DATA_PIPELINES.md)과 [운영](OPERATIONS.md), 공개 화면 로딩은 [현재 구조](ARCHITECTURE.md)를 따른다.

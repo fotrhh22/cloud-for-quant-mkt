@@ -25,4 +25,4 @@ GEMINI_CHAT_MODEL=gemini-3.5-flash-lite sh scripts/copilot-eval/run.sh --delay 6
 GEMINI_CHAT_MODEL=gemini-3.1-flash-lite sh scripts/copilot-eval/run.sh --delay 6000
 ```
 
-The delay is between questions, not between tool rounds. Count provider_attempt events to measure actual HTTP requests. Each completed question requires at least two requests. On HTTP 429, inspect quota and retry_delay events if supplied by Google. A quota identifier containing PerProjectPerModel refers to the named model within the project. The evaluation records only the identifier, affected model, limit and retry delay from the quota response.
+The delay is between questions, not between tool rounds. Count entries in the request summary’s attempts array to measure actual HTTP requests. Each completed question requires at least two requests. On HTTP 429, inspect quota and retry_delay events if supplied by Google. A quota identifier containing PerProjectPerModel refers to the named model within the project. The evaluation records only the identifier, affected model, limit and retry delay from the quota response.
