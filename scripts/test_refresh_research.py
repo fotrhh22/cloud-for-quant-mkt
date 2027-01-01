@@ -26,11 +26,15 @@ class RefreshTests(unittest.TestCase):
     self.assertEqual(openalex_client.api('works',{'test':'1'}),{'results':[]});self.assertEqual(request.call_count,1)
  def test_ephemeral_runner_bootstrap_and_rebuild_preserve_profile_assets(self):
   import bootstrap_openalex_job,rebuild_research_catalog
+  from collect_research_id_or_name import lookup_source_ids
   payload={'universities':[{'id':'u1','name':'University','business_school':'School'}],'faculty':[{'id':'f','name':'Faculty','university_id':'u1','assets':{'cv':{'url':'https://example.org/cv.pdf'}},'research_works':[{'id':'W-old','title':'Old paper'}]}],'sync':[{'faculty_id':'f','status':'matched','payload':{'author_ids':['A1'],'candidates':[],'excluded_counts':{}}}]}
+  payload['conference_source_ids']=['https://openalex.org/S2']
   with tempfile.TemporaryDirectory() as folder:
    root=Path(folder)
    with patch.object(bootstrap_openalex_job,'ROOT',root),patch.object(bootstrap_openalex_job,'query',return_value=json.dumps(payload)):
     result=bootstrap_openalex_job.bootstrap();self.assertEqual(result['faculty'],1)
+   baseline=json.loads((root/'data/faculty_catalog.json').read_text())
+   self.assertEqual(lookup_source_ids(baseline,{'journals':[{'source_ids':['https://openalex.org/S1']}]}),['S1','S2'])
    path=root/'data/openalex_collection/results.json';r=json.loads(path.read_text());self.assertEqual(r['records'][0]['author_ids'],['A1']);r['records'][0]['research_works']=[{'id':'W-new','title':'New paper','openalex_keywords':[{'id':'k','display_name':'keyword'}]}];path.write_text(json.dumps(r))
    with patch.object(rebuild_research_catalog,'ROOT',root):rebuild_research_catalog.rebuild()
    f=json.loads((root/'data/faculty_catalog.json').read_text())['faculty'][0];self.assertEqual(f['assets']['cv']['url'],'https://example.org/cv.pdf');self.assertEqual(f['keywords'][0]['count'],1);self.assertEqual(f['research_works'][0]['id'],'W-new')

@@ -11,6 +11,18 @@ from publication_text_utils import review_input,input_hash,decision_for
 OUT=ROOT/'data/openalex_publication_lookup';OUT.mkdir(exist_ok=True)
 FIELDS='id,doi,title,publication_year,publication_date,type,primary_location,locations,authorships,is_retracted,is_pulled,abstract_inverted_index,keywords,topics'
 def names_for(person):return [person['name']]+ALIASES.get(person['name'],[])
+def lookup_source_ids(catalog,policy):
+ sources = {
+  source for journal in policy['journals'] + policy.get('conditional_journals', [])
+  for source in journal['source_ids']
+ }
+ sources.update(catalog.get('conference_source_ids', []))
+ for faculty in catalog['faculty']:
+  for work in faculty.get('research_works', []):
+   if work.get('venue_type') == 'conference' and work.get('source_id'):
+    sources.add(work['source_id'])
+ return sorted({source.rsplit('/', 1)[-1] for source in sources})
+
 def name_works(person,sources):
  raw={};queries=[]
  for name in names_for(person):
@@ -59,8 +71,8 @@ def main():
   from openalex_client import set_refresh_mode
   set_refresh_mode()
  cat=json.loads((ROOT/'data/faculty_catalog.json').read_text());policy=json.loads((ROOT/'data/openalex_venue_policy.json').read_text());previous={r['faculty_id']:r for r in json.loads((ROOT/'data/openalex_collection/results.json').read_text())['records']};target=set() if args.all else {r['id'] for r in json.loads((ROOT/'data/openalex_resolution/targets.json').read_text())};people=cat['faculty'] if args.all else [r for r in cat['faculty'] if r['id'] in target]
- sources={s.rsplit('/',1)[-1] for v in policy['journals']+policy.get('conditional_journals',[]) for s in v['source_ids']};sources.update(w['source_id'].rsplit('/',1)[-1] for p in cat['faculty'] for w in p['research_works'] if w['venue_type']=='conference' and w.get('source_id'))
- with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:rows=list(pool.map(lambda p:collect(p,previous[p['id']],policy,sorted(sources)),people))
+ sources=lookup_source_ids(cat,policy)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:rows=list(pool.map(lambda p:collect(p,previous[p['id']],policy,sources),people))
  result={'policy_version':policy['version'],'records':rows,'summary':{'faculty':len(rows),'id_lookup':sum(bool(r['author_ids']) for r in rows),'name_lookup':sum(not r['author_ids'] for r in rows),'with_published_works':sum(bool(r['research_works']) for r in rows),'published_links':sum(len(r['research_works']) for r in rows),'ai_pending_links':sum(len(r['conditional_ai_pending']) for r in rows)}}
  (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');(OUT/'faculty_ids.json').write_text(json.dumps([r['faculty_id'] for r in rows],indent=2));print(json.dumps(result['summary']))
 if __name__=='__main__':main()
