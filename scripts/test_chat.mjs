@@ -310,6 +310,48 @@ console.log('Input-size logs, exactly one pre-response retry, identical Gemini p
   assert.equal(result.text,'331 faculty');assert.equal(result.timing.tools,1);
   assert.equal(seen.length,4);assert.equal(seen[0],seen[1]);assert.equal(seen[2],seen[3]);assert(seen[3].includes('functionResponse'));
   assert.equal(trace.activeModel,last);assert(!JSON.stringify(records).includes('test-gateway-credential'));
+  // Exercise the real Google adapter with HTTP 200 and malformed SSE.
+  for(const scenario of ['recover','partial','second_failure','personal','filtered','no_evidence']){
+   const originalFetch=globalThis.fetch;
+   const traffic=[],events=[],logs=[];
+   let searches=0;
+   const malformed=()=>new Response('data: {broken\n\n',{headers:{'Content-Type':'text/event-stream'}});
+   const frame=(text,finishReason='STOP')=>({candidates:[{content:{role:'model',parts:[{text}]},finishReason}]});
+   try{
+    globalThis.fetch=async(url,init)=>{
+     traffic.push({url:String(url),body:init.body});
+     if(scenario==='no_evidence')return malformed();
+     if(traffic.length===1)return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:{name:'search_research',args:searchInput},thoughtSignature:'signature'}]},finishReason:'STOP'}]}]);
+     if(traffic.length===2){
+      if(scenario==='partial')return nativeSse([frame('Already sent','MAX_TOKENS')]);
+      if(scenario==='filtered')return nativeSse([frame('','SAFETY')]);
+      return malformed();
+     }
+     if(scenario==='second_failure')return new Response('',{status:503});
+     return nativeSse([frame('Related research [P1].')]);
+    };
+    const run=()=>runResearchAgent({connection,siteDefault:scenario!=='personal',conversation:[{role:'user',content:marker}],
+     diagnostics:new ChatDiagnostics('gemini',e=>logs.push(e)),emit:e=>events.push(e),
+     repository:{...repository,searchResearch:async input=>{searches++;return repository.searchResearch(input);}}});
+    if(scenario==='recover'){
+     const answer=await run();
+     assert.equal(answer.papers[0].id,paper.id);
+     assert.equal(answer.text,'Related research [P1].');
+     assert.equal(events.filter(e=>e.type==='text').length,1);
+     assert(logs.some(e=>e.event==='sdk_failure'&&e.upstream_status===200&&e.retry_model===second&&e.code==='model_json_parse'));
+     assert(logs.some(e=>e.event==='model_retry'&&e.reused_tool_results===1));
+    }else await assert.rejects(run);
+    const retry=['recover','second_failure'].includes(scenario);
+    assert.equal(searches,scenario==='no_evidence'?0:1);
+    assert.equal(traffic.length,retry?3:scenario==='no_evidence'?1:2,scenario);
+    if(retry){
+     assert(traffic[2].url.includes('/models/'+second+':'));
+     assert(traffic[2].body.includes(paper.title)&&traffic[2].body.includes('P1'));
+     assert(!JSON.parse(traffic[2].body).tools?.length);
+    }
+    assert(!JSON.stringify(logs).includes(marker));
+   }finally{globalThis.fetch=originalFetch;}
+  }
   for(const status of [400,401,403,404,429,502,503,504]){
    let count=0;
    const send=siteGeminiRequest(primary,async()=>{count++;return new Response('',{status});});

@@ -4,6 +4,27 @@ export type DiagnosticRecord=Record<string,string|number|boolean|undefined>;
 type Sink=(record:DiagnosticRecord)=>void;
 const stageLabels:Record<ChatStage,string>={request:'Request',model_discovery:'Model selection',model_wait:'Model response',model_stream:'Model response stream',search:'Database search',response:'Answer delivery'};
 
+const sdkCodes = new Map([
+ ['AI_JSONParseError','model_json_parse'], ['AI_TypeValidationError','model_schema'],
+ ['AI_InvalidResponseDataError','model_invalid_response'], ['AI_InvalidStreamPartError','model_invalid_stream'],
+ ['AI_StreamProviderError','model_stream_error'], ['AI_APICallError','model_api_error'],
+ ['AI_NoContentGeneratedError','model_empty'], ['AI_EmptyResponseBodyError','model_empty'],
+ ['AI_InvalidToolInputError','model_invalid_tool_input'], ['AI_NoSuchToolError','model_unknown_tool'],
+ ['AI_ToolChoiceViolationError','model_tool_choice_violation'], ['AI_InvalidPromptError','sdk_prompt'],
+ ['AI_MessageConversionError','sdk_message_conversion'], ['AI_InvalidArgumentError','sdk_argument'],
+ ['AI_UnsupportedFunctionalityError','sdk_unsupported'], ['AI_RetryError','sdk_retry'],
+]);
+const safeNames=new Set([...sdkCodes.keys(),'TypeError','Error','SyntaxError','TimeoutError','AbortError','ChatError','ZodError']);
+function errorNames(error:unknown){
+ const names:string[]=[];
+ for(let i=0;i<8&&error&&typeof error==='object';i++){
+  const item=error as {name?:unknown;cause?:unknown;lastError?:unknown};
+  names.push(typeof item.name==='string'&&safeNames.has(item.name)?item.name:'unknown');
+  error=item.lastError??item.cause;
+ }
+ return names;
+}
+
 // Raw exception messages, provider bodies, prompts, tool arguments and keys
 // must never be sent to this logger. Its public methods accept metadata only.
 export class ChatDiagnostics{
@@ -15,7 +36,7 @@ export class ChatDiagnostics{
   this.write('request_start');
  }
  setProvider(provider:Provider){this.provider=provider;}
- begin(stage:ChatStage,step=this.step){if(step!==this.step)this.stepStarted=performance.now();this.stage=stage;this.stageStarted=performance.now();this.step=step;this.write('stage_start');}
+ begin(stage:ChatStage,step=this.step){if(step!==this.step){this.stepStarted=performance.now();this.lastProviderStatus=undefined;}this.stage=stage;this.stageStarted=performance.now();this.step=step;this.write('stage_start');}
  snapshot(){
   const active=[...this.active.values()].at(-1);
   return{stage:active?'search' as const:this.stage,stage_ms:Math.round(performance.now()-(active?.started??this.stageStarted)),step:this.step,step_ms:Math.round(performance.now()-this.stepStarted),tool:active?.tool};
@@ -29,18 +50,26 @@ export class ChatDiagnostics{
   this.active.delete(id);
  }
  activeModel?:string;
+ lastProviderStatus?:number;
+ sdkFailure(error:unknown, failure:ChatError, emitted:boolean, retryModel?:string){
+  if(failure.details.category==='search'||failure.details.code==='client_disconnected')return;
+  this.write('sdk_failure',{model:this.activeModel,upstream_status:this.lastProviderStatus,
+   code:failure.details.code,exception_chain:errorNames(error).join('>')||'unknown',
+   text_emitted:emitted,retry_model:retryModel});
+ }
  modelRoute(model:string,gateway:boolean,fallbackIndex:number){
-  this.activeModel=model;
+  this.activeModel=model;this.lastProviderStatus=undefined;
   this.write('model_route',{model,gateway,fallback_index:fallbackIndex});
  }
  providerAttempt(event:{attempt:number;httpStatus:number;durationMs:number;retry:boolean}){
+  this.lastProviderStatus=event.httpStatus;
   this.write('provider_attempt',{attempt:event.attempt,http_status:event.httpStatus||undefined,network_error:event.httpStatus===0,attempt_ms:event.durationMs,retry:event.retry});
  }
  modelInput(size:{bodyChars:number;bodyBytes:number;messages:number;toolResults:number;toolResultChars:number;toolSchemaBytes:number}){
   this.write('model_input',{request_body_chars:size.bodyChars,request_body_bytes:size.bodyBytes,message_count:size.messages,tool_results:size.toolResults,tool_result_chars:size.toolResultChars,tool_schema_bytes:size.toolSchemaBytes});
  }
  modelRetry(reason:string,toolResults:number){this.write('model_retry',{retry_number:1,reason,reused_tool_results:toolResults,reused_search_results:toolResults>0});}
- modelUsage(inputTokens:number|undefined,outputTokens:number|undefined){this.write('model_usage',{input_tokens:inputTokens,output_tokens:outputTokens});}
+ modelUsage(inputTokens:number|undefined,outputTokens:number|undefined,finishReason?:string){this.write('model_usage',{finish_reason:finishReason,input_tokens:inputTokens,output_tokens:outputTokens});}
  failure(error:ChatError){
   if(this.ended)return;this.ended=true;
   this.write('request_failed',{stage:error.details.stage??this.snapshot().stage,stage_ms:error.details.stageMs??this.snapshot().stage_ms,category:error.details.category??'internal',code:error.details.code??'internal_error',http_status:error.status,upstream_status:error.details.upstreamStatus,timeout_kind:error.details.timeoutKind});
@@ -76,5 +105,7 @@ export function chatFailure(error:unknown,{stage='model_wait',signal}: {stage?:C
  if(network&&stage!=='search'&&stage!=='request')return new ChatError(502,'The connection to the model provider was interrupted. Please try again.',{category:'connection',code:'provider_connection_failed',stage});
  if(stage==='request')return new ChatError(503,'The research assistant could not start the request. Please try again.',{category:'internal',code:'internal_error',stage});
  if(stage==='search')return new ChatError(502,'The research database lookup failed. Please try again.',{category:'search',code:'search_failed',stage});
+ const code=errorNames(error).reverse().map(name=>sdkCodes.get(name)).find(Boolean);
+ if(code)return new ChatError(502,'The model returned an unreadable response. Please try again.',{category:'model',code,stage});
  return new ChatError(502,'The model could not complete the answer. Please try again.',{category:'model',code:'model_failed',stage});
 }

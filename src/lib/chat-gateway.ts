@@ -4,6 +4,9 @@ import { requestModel } from './chat-model-request';
 import type { ChatDiagnostics } from './chat-diagnostics';
 
 const order = [DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+export function geminiRoutes(primary:string) {
+  return [primary, ...order.filter(name=>name!==primary)].slice(0,3);
+}
 const transient = new Set([429, 502, 503, 504]);
 
 function gatewayConfig() {
@@ -36,9 +39,9 @@ async function firstBytes(response: Response) {
 }
 
 // One instance per question. Keep the successful fallback for subsequent tool rounds.
-export function siteGeminiRequest(primary:string, request:typeof fetch, trace?:ChatDiagnostics, onFallback?:()=>void, timeoutMs=20000) {
+export function siteGeminiRequest(primary:string, request:typeof fetch, trace?:ChatDiagnostics, onFallback?:()=>void, timeoutMs=20000, singleAttempt=false) {
   const gateway = gatewayConfig();
-  const models = [primary, ...order.filter(name=>name!==primary)].slice(0,3);
+  const models = singleAttempt ? [primary] : geminiRoutes(primary);
   let index = 0;
   return async (input:RequestInfo|URL, init:RequestInit):Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input);
