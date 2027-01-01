@@ -294,6 +294,7 @@ console.log('Input-size logs, exactly one pre-response retry, identical Gemini p
   const seen=[],records=[];
   const trace=new ChatDiagnostics('gemini',e=>records.push(e));
   const adapter=createAgentModel(connection,async(url,init)=>{
+   assert.equal(init.redirect,'manual');
    const h=new Headers(init.headers);
    assert.equal(h.get('cf-aig-authorization'),'Bearer test-gateway-credential');
    assert.equal(h.get('cf-aig-collect-log-payload'),'false');

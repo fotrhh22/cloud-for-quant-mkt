@@ -58,7 +58,7 @@ export function siteGeminiRequest(primary:string, request:typeof fetch, trace?:C
       trace?.modelRoute(model,Boolean(gateway),index);
       const last = index===models.length-1;
       try {
-        const response = await requestModel(target,{...init,headers,redirect:'error'},
+        const response = await requestModel(target,{...init,headers,redirect:'manual'},
           async (u,options)=>firstBytes(await request(u,options)),trace,
           {retryOnce:false,headersTimeoutMs:timeoutMs});
         if (last || !transient.has(response.status)) return response;
