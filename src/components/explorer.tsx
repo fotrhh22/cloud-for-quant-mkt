@@ -91,7 +91,7 @@ function WorkingPapers({id,onKeyword}:{id:string;onKeyword:(id:string)=>void}) {
     {!data&&!error&&<div className="working-placeholder" role="status">Loading working papers…</div>}
     {data&&<div className="publication-scroll working-scroll" role="region" aria-label="Working papers" tabIndex={0}>
       <ol className="publication-list">{data.items.map(paper=><li key={paper.id} className="publication-entry">
-        <div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">SSRN · {paper.year}{paper.yearSource==='openalex'?' · OpenAlex year':''}</p></div>
+        <div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">SSRN · {paper.year}</p></div>
         <PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>
         {paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}
       </li>)}</ol>
