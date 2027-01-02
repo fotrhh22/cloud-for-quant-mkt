@@ -161,3 +161,8 @@ html{scrollbar-gutter:stable}
 /* Let a new question scroll above the welcome text, even for short replies. */
 .agent-page .chat-content{display:flow-root}
 .agent-page .chat-scroll-space{height:0;pointer-events:none}
+.library-filters.ssrn-filters{grid-template-columns:1fr 2fr 1.6fr 2fr;align-items:start}
+.ssrn-filters label,.ssrn-filters select{min-width:0;max-width:100%;text-overflow:ellipsis}
+.ssrn-publication{margin:6px 0 10px;white-space:normal;text-align:left}
+.publication-scroll.working-scroll{max-height:min(450px,60dvh)}
+@media(max-width:800px){.library-filters.ssrn-filters{grid-template-columns:1fr 1fr}.ssrn-filters>label:last-of-type,.ssrn-filters .research-keyword-filter{grid-column:1/-1}}

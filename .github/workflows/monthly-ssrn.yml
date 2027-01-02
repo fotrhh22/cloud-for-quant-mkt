@@ -1,0 +1,30 @@
+name: Monthly SSRN refresh
+on:
+  schedule:
+    # After the faculty and journal refresh windows, 12:17 KST
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ssrn-production-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client
+      - run: python scripts/test_ssrn.py
+      - name: Reconcile all SSRN works since 2022
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: python -u scripts/refresh_ssrn.py --refresh --execute

@@ -71,6 +71,34 @@ function PaperKeywords({keywords,onKeyword}:{keywords:Faculty['papers'][number][
   return <div className="publication-keywords" aria-label="Publication keywords"><span className="paper-keyword-label">Keywords</span><div className="paper-keyword-items">{(expanded?keywords:keywords.slice(0,5)).map(k=><button className="paper-keyword" key={k.id} onClick={()=>onKeyword(k.id)}>{k.name}</button>)}{keywords.length>5&&<button className="paper-keyword-more" onClick={()=>setExpanded(!expanded)}>{expanded?'Show less':`+${keywords.length-5} more`}</button>}</div></div>;
 }
 
+function WorkingPapers({id,onKeyword}:{id:string;onKeyword:(id:string)=>void}) {
+  const [data,setData]=useState<import('@/lib/research-types').ResearchResults|null>(null);
+  const [retry,setRetry]=useState(0);
+  const [error,setError]=useState(false);
+  const [page,setPage]=useState(1);
+  useEffect(()=>{
+    let active=true;
+    setError(false);
+    publicData<import('@/lib/research-types').ResearchResults>(`/api/research/ssrn?faculty=${id}&page=${page}`)
+      .then(next=>{if(active)setData(prev=>page===1||!prev?next:{...next,items:[...prev.items,...next.items]});})
+      .catch(()=>{if(active)setError(true);});
+    return ()=>{active=false;};
+  },[id,page,retry]);
+  if(!error&&!data?.total)return null;
+  return <section className="publication-section">
+    <div className="research-header"><h3>Working Papers</h3><p className="muted research-count">SSRN{data&&` · ${data.total}`}</p></div>
+    {data&&<div className="publication-scroll working-scroll" role="region" aria-label="Working papers" tabIndex={0}>
+      <ol className="publication-list">{data.items.map(paper=><li key={paper.id} className="publication-entry">
+        <div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">SSRN · {paper.year}</p></div>
+        <PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>
+        {paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}
+      </li>)}</ol>
+      {data.total>data.items.length&&<button className="text-button" disabled={page!==data.page} onClick={()=>setPage(page+1)}>Load more papers</button>}
+    </div>}
+    {error&&<button className="text-button" onClick={()=>setRetry(n=>n+1)}>Retry loading working papers</button>}
+  </section>;
+}
+
 function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;university:University;onClose:()=>void;onKeyword:(id:string)=>void}) {
   const profileUrl=`/api/faculty/${person.id}/profile`,researchUrl=`/api/faculty/${person.id}/research?offset=0`;
   const cachedProfile=peekPublicData<FacultyProfile>(profileUrl),cachedResearch=peekPublicData<FacultyResearchPage>(researchUrl);
@@ -102,7 +130,8 @@ function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;u
           {person.cvUrl?<a href={person.cvUrl} target="_blank" rel="noreferrer">CV <ExternalLink size={13}/></a>:<span>CV <span className="unavailable">Not collected</span></span>}
         </div></div></div>
         {bioLoading?<section className="bio-section" aria-busy="true"><h2>About</h2><p className="muted" role="status">Loading biography…</p></section>:bioError?<section className="bio-section"><h2>About</h2><p className="muted">Couldn’t load biography. <button className="text-button" onClick={()=>setResearchAttempt(n=>n+1)}>Try again</button></p></section>:bio&&<section className="bio-section" aria-labelledby="bio-heading"><div className="bio-header"><div><h2 id="bio-heading">About</h2><span className="bio-attribution">AI-generated</span></div></div><p className="bio-text" lang="en">{bio.textEn}</p></section>}
-        <section className="publication-section" aria-labelledby="research-heading"><div className="research-header"><h3 id="research-heading">Research</h3><p className="muted research-count">Published research · {total}</p></div>
+        <WorkingPapers id={person.id} onKeyword={onKeyword}/>
+        <section className="publication-section" aria-labelledby="research-heading"><div className="research-header"><h3 id="research-heading">Published Research</h3><p className="muted research-count">Publications · {total}</p></div>
           {researchLoading?<p className="muted" role="status">Loading published research…</p>:researchError?<p className="muted">Couldn’t load research. <button className="text-button" onClick={()=>setResearchAttempt(n=>n+1)}>Try again</button></p>:papers.length?<><div className={`publication-scroll ${total>5?'many-publications':''}`} role="region" aria-label="Published research list" tabIndex={0}><ol className="publication-list">{papers.map(paper=><li key={paper.id} className="publication-entry"><div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">{paper.venue}{paper.year?` · ${paper.year}`:''}</p></div><PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>{paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}</li>)}</ol>{nextOffset!==null&&<div className="research-load-more"><button className="text-button" disabled={loadingMore} onClick={loadMore}>{loadingMore?'Loading…':moreError?'Try loading more research again':'Load more research'}</button><span className="muted">{papers.length} of {total}</span></div>}</div></>:<p className="muted">{['needs_author_review','shared_author_id_needs_review'].includes(person.researchStatus)?'Research author verification is pending.':person.researchStatus==='api_error'||person.researchStatus==='incomplete_paging'?'Research collection is incomplete.':person.researchStatus==='author_not_found'?'No researcher ID has been confirmed.':person.researchStatus==='not_collected'?'Published research is not available yet.':'No published research was found in the selected venues.'}</p>}
         </section>
       </div>
@@ -111,6 +140,7 @@ function FacultyDetail({person,university:u,onClose,onKeyword}:{person:Faculty;u
 }
 
 export default function Explorer({universities,faculty:initialFaculty,initialFacultyId=null,initialMode='university'}:DirectoryData&{initialFacultyId?:string|null;initialMode?:Nav['mode']}) {
+  const [ssrn,setSsrn]=useState(false);
   const [nav,setNav]=useState<Nav>({...initialNav,mode:initialMode,facultyId:initialFacultyId});
   const [historyCursor,setHistoryCursor]=useState(0);const historyLimit=useRef(0);
   const [universityQuery,setUniversityQuery]=useState('');
@@ -268,7 +298,11 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
     <div className="app-layout">
       <main id="main-content" className="main-content">
         {(nav.mode==='university'||nav.mode==='keyword')&&!nav.facultyId&&<nav className="faculty-browse-tabs" aria-label="Faculty browsing"><button aria-pressed={nav.mode==='university'} onClick={()=>navigate({...initialNav,mode:'university'})} aria-label="By University"><span className="desktop-browse-label">By </span>University</button><button aria-pressed={nav.mode==='keyword'} onClick={()=>navigate({...initialNav,mode:'keyword'})} aria-label="By Name / Keyword"><span className="desktop-browse-label">By </span>Name / Keyword</button></nav>}
-        {nav.facultyId&&!selectedFaculty?<div className="empty-state"><h2>{cardError?'Couldn’t load faculty':'Loading faculty profile…'}</h2>{cardError&&<button className="secondary-button" onClick={retryDirectory}>Try again</button>}</div>:selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='agent'?agentView:nav.mode==='research'?<ResearchBrowser key={historyCursor} onFacultyNeeded={loadCards} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
+        {nav.mode==='research'&&!nav.facultyId&&<nav className="faculty-browse-tabs" aria-label="Research library">
+          <button aria-pressed={!ssrn} onClick={()=>setSsrn(false)}>Journals</button>
+          <button aria-pressed={ssrn} onClick={()=>setSsrn(true)}>SSRN</button>
+        </nav>}
+        {nav.facultyId&&!selectedFaculty?<div className="empty-state"><h2>{cardError?'Couldn’t load faculty':'Loading faculty profile…'}</h2>{cardError&&<button className="secondary-button" onClick={retryDirectory}>Try again</button>}</div>:selectedFaculty?<FacultyDetail key={selectedFaculty.id} person={selectedFaculty} university={universityFor(selectedFaculty)} onClose={backToResults} onKeyword={selectKeyword}/>:nav.mode==='agent'?agentView:nav.mode==='research'?<ResearchBrowser ssrn={ssrn} key={historyCursor+String(ssrn)} onFacultyNeeded={loadCards} renderFaculty={id=>{const person=faculty.find(f=>f.id===id);return person?<FacultyCard person={person} university={universityFor(person)} global onOpen={()=>openFaculty(id)}/>:null;}}/>:isUniversityHome?<>
           <div className="page-heading"><span className="eyebrow">THE RESEARCH DIRECTORY</span><h1>Explore Universities</h1><p>Discover quantitative marketing faculty, one university at a time.</p></div>
           <div className="university-search-row"><div className="search-field"><Search size={19}/><input aria-label="Search university" placeholder="Search university or business school" value={universityQuery} onChange={e=>setUniversityQuery(e.target.value)}/>{universityQuery&&<button className="icon-button" aria-label="Clear university search" onClick={()=>setUniversityQuery('')}><X size={16}/></button>}</div><span className="scope-label">{visibleUniversities.length} universities</span></div>
           {visibleUniversities.length?<div className="university-grid">{visibleUniversities.map(u=><button className="university-card" key={u.id} onPointerEnter={()=>preloadPublicData(`/api/directory?university=${u.id}`)} onFocus={()=>preloadPublicData(`/api/directory?university=${u.id}`)} aria-label={`Explore ${u.name}`} onClick={()=>{setUniversityFilters(emptyFilters);navigate({...nav,universityId:u.id},emptyFilters);}}><Logo university={u}/><div><h2>{u.name}</h2><p>{u.shortName}</p></div><ChevronLeft className="university-enter" size={17}/></button>)}</div>:<Empty title="No universities found" text="Try a university name or business school, such as Booth or Stanford." onReset={()=>setUniversityQuery('')}/>}
@@ -285,7 +319,7 @@ export default function Explorer({universities,faculty:initialFaculty,initialFac
           <div className="results-bar"><p aria-live="polite"><strong>{scopeLoading?'…':results.length}</strong> {results.length===1?'faculty member':'faculty members'}<span className="results-divider"/>Collected profiles</p>{(filterCount>0||currentFilters.query)&&<button className="text-button" onClick={()=>setFilters(emptyFilters)}><RotateCcw size={13}/>Clear filters</button>}</div>
           {scopeLoading?<p className="library-loading" role="status">Loading faculty…</p>:scopeError?<div className="empty-state"><h2>Couldn’t load faculty</h2><button className="secondary-button" onClick={retryDirectory}>Try again</button></div>:results.length?<div className="faculty-grid">{results.map(f=><FacultyCard key={f.id} person={f} university={universityFor(f)} global={nav.mode==='keyword'} onOpen={()=>openFaculty(f.id)}/>)}</div>:<Empty title="No matching faculty" text="Try another keyword or remove a filter. Keywords in one filter match any selection; different filters must all match." onReset={()=>setFilters(emptyFilters)}/>}
         </>}
-        {nav.mode!=='agent'&&<footer className="page-footer"><span><span className="sample-dot"/>{nav.mode==='research'&&!selectedFaculty?'Collected journal library':'Collected faculty directory'}</span><span>{nav.mode==='research'?'Journal publications · Linked faculty':'Official profiles · Research & publications'}</span></footer>}
+        {nav.mode!=='agent'&&<footer className="page-footer"><span><span className="sample-dot"/>{nav.mode==='research'&&!selectedFaculty?'Research library':'Collected faculty directory'}</span><span>{nav.mode==='research'?'Papers · Linked faculty':'Official profiles · Research & publications'}</span></footer>}
       </main>
 
     </div>
