@@ -3,7 +3,9 @@ export type Provider = typeof providerNames[number];
 export const CLAUDE_API_VERSION = '2026-10-21';
 export function providerHeaders(provider:Provider,apiKey:string):Record<string,string>{
   if(!providerNames.includes(provider)||!apiKey||apiKey.length>4096||/[\r\n]/.test(apiKey))throw new ChatError(400,'Check your provider and API key.');
-  return provider==='gemini'?{'x-goog-api-key':apiKey}:{Authorization:`Bearer ${apiKey}`,...(provider==='claude'?{'anthropic-version':CLAUDE_API_VERSION}:{})};
+  if(provider==='gemini')return {'x-goog-api-key':apiKey};
+  if(provider==='claude')return {'x-api-key':apiKey,'anthropic-version':CLAUDE_API_VERSION};
+  return {Authorization:`Bearer ${apiKey}`};
 }
 export type ModelConnection = {provider:Provider;model:string;apiKey:string};
 export type ChatStage='request'|'model_discovery'|'model_wait'|'model_stream'|'search'|'response';

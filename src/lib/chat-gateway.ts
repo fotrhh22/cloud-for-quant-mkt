@@ -1,5 +1,5 @@
 import { DEFAULT_GEMINI_MODEL } from './chat-defaults';
-import { ChatError } from './chat-provider';
+import { ChatError, type Provider } from './chat-provider';
 import { requestModel } from './chat-model-request';
 import type { ChatDiagnostics } from './chat-diagnostics';
 
@@ -13,11 +13,47 @@ function gatewayConfig() {
   const account = process.env.CF_ACCOUNT_ID?.trim();
   const gateway = process.env.CF_AI_GATEWAY_ID?.trim();
   const token = process.env.CF_AIG_TOKEN?.trim();
-  if (!gateway && !token) return null;
+  if (!gateway && !token && !account) return null;
   if (!account || !/^[a-f0-9]{32}$/i.test(account) || !gateway || !/^[a-z0-9_-]+$/i.test(gateway) || !token || /\s/.test(token)) {
     throw new ChatError(503, 'The AI Gateway configuration is incomplete.', {category:'internal', code:'gateway_config'});
   }
-  return {base:'https://gateway.ai.cloudflare.com/v1/'+account+'/'+gateway+'/google-ai-studio', token};
+  return {base:'https://gateway.ai.cloudflare.com/v1/'+account+'/'+gateway, token};
+}
+
+type Gateway=ReturnType<typeof gatewayConfig>;
+
+function gatewayHeaders(config:Gateway, input:HeadersInit|undefined) {
+  const headers=new Headers(input);
+  if(config){
+    headers.set('cf-aig-authorization','Bearer '+config.token);
+    headers.set('cf-aig-collect-log-payload','false');
+    headers.set('cf-aig-skip-cache','true');
+    headers.set('cf-aig-max-attempts','1');
+  }
+  return headers;
+}
+
+// Restrict personal credentials to the selected inference endpoint. Never rotate
+// models or bypass a configured gateway on a failed request.
+export function personalModelRequest(provider:Provider, model:string, request:typeof fetch, trace?:ChatDiagnostics, onRetry?:()=>void) {
+  const gateway=gatewayConfig();
+  if(provider==='gemini'&&!/^[\w.-]+$/.test(model))throw new ChatError(400,'Invalid Gemini model name.');
+  const geminiPath='/v1beta/models/'+model+':streamGenerateContent';
+  const [origin,path,route]={
+    gemini:['https://generativelanguage.googleapis.com',geminiPath,'/google-ai-studio'+geminiPath],
+    openai:['https://api.openai.com','/v1/responses','/openai/responses'],
+    claude:['https://api.anthropic.com','/v1/messages','/anthropic/v1/messages'],
+  }[provider];
+  return async (input:RequestInfo|URL, init:RequestInit)=>{
+    const url=new URL(input instanceof Request?input.url:input);
+    if(url.origin!==origin||url.pathname!==path||init.method!=='POST'){
+      throw new ChatError(500,'Unexpected model request.',{category:'internal',code:'gateway_endpoint'});
+    }
+    const target=(gateway?gateway.base+route:origin+path)+url.search;
+    const headers=gatewayHeaders(gateway,init.headers);
+    trace?.modelRoute(model,Boolean(gateway));
+    return requestModel(target,{...init,headers,redirect:'manual'},request,trace,{onRetry});
+  };
 }
 
 // Do not commit to an SSE response on headers alone. Once bytes have been
@@ -48,16 +84,11 @@ export function siteGeminiRequest(primary:string, request:typeof fetch, trace?:C
     if (url.origin !== 'https://generativelanguage.googleapis.com' || !/^\/v1beta\/models\/[\w.-]+:streamGenerateContent$/.test(url.pathname)) {
       throw new ChatError(500,'Unexpected Gemini request.',{category:'internal',code:'gateway_endpoint'});
     }
-    const headers = new Headers(init.headers);
-    if (gateway) {
-      headers.set('cf-aig-authorization','Bearer '+gateway.token);
-      headers.set('cf-aig-collect-log-payload','false');
-      headers.set('cf-aig-skip-cache','true');
-    }
+    const headers=gatewayHeaders(gateway,init.headers);
     for (;;) {
       init.signal?.throwIfAborted();
       const model = models[index];
-      const target = (gateway?.base ?? url.origin)+'/v1beta/models/'+model+':streamGenerateContent'+url.search;
+      const target = (gateway?gateway.base+'/google-ai-studio':url.origin)+'/v1beta/models/'+model+':streamGenerateContent'+url.search;
       trace?.modelRoute(model,Boolean(gateway));
       const last = index===models.length-1;
       try {

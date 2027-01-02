@@ -27,7 +27,7 @@ let calls=0;const delays=[];assert.equal((await requestWithRetry('https://exampl
 for(const status of [400,401,403,429]){let count=0;await requestWithRetry('https://example.test',{},async()=>{count++;return new Response('',{status});},async()=>{});assert.equal(count,1);}
 for(const provider of ['gemini','openai','claude']){
  let page=0;const models=await listChatModels(provider,marker,async(url,options)=>{
-  page++;assert(!url.includes(marker));assert.equal(provider==='gemini'?options.headers['x-goog-api-key']:options.headers.Authorization,provider==='gemini'?marker:`Bearer ${marker}`);
+  page++;assert(!url.includes(marker));assert.equal(options.headers[provider==='gemini'?'x-goog-api-key':provider==='claude'?'x-api-key':'Authorization'],provider==='openai'?`Bearer ${marker}`:marker);
   if(provider==='gemini')return Response.json(page===1?{models:[{name:'models/gemini-3.8-flash',supportedGenerationMethods:['generateContent']},{name:'models/gemini-image',supportedGenerationMethods:['generateContent']}],nextPageToken:'next'}:{models:[{name:'models/gemini-3.5-flash-lite',supportedGenerationMethods:['generateContent']}]});
   if(provider==='claude')return Response.json({data:[{id:'claude-sonnet-5-5'},{id:'claude-opus-5-5'}],has_more:false});
   return Response.json({data:[{id:'gpt-6.2-sol'},{id:'gpt-6.2-astra'},{id:'gpt-image'}]});
@@ -122,7 +122,7 @@ for(const provider of ['gemini','claude','openai']){
  const modelName=provider==='gemini'?'gemini-3.8-flash':provider==='claude'?'claude-sonnet-5-5':'gpt-6.2-sol';
  let requestCount=0;
  const providerModel=createAgentModel({provider,model:modelName,apiKey:marker},async(url,options)=>{
-  requestCount++;assert(!String(url).includes(marker));assert(!options.body.includes(marker));const headers=new Headers(options.headers);assert.equal(provider==='gemini'?headers.get('x-goog-api-key'):headers.get('authorization'),provider==='gemini'?marker:`Bearer ${marker}`);
+  requestCount++;assert(!String(url).includes(marker));assert(!options.body.includes(marker));const headers=new Headers(options.headers);assert.equal(headers.get(provider==='gemini'?'x-goog-api-key':provider==='claude'?'x-api-key':'authorization'),provider==='openai'?`Bearer ${marker}`:marker);
   const body=JSON.parse(options.body);assert(body.tools.length);assert(!body.response_format);
   if(provider==='gemini')return nativeSse([{candidates:[{content:{role:'model',parts:[{functionCall:{name:'get_directory_stats',args:{}},thoughtSignature:'test-signature'}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:10,candidatesTokenCount:1,totalTokenCount:11}}]);
   if(provider==='claude')return nativeSse([
@@ -278,6 +278,7 @@ console.log('Summary logs, exactly one pre-response retry, identical Gemini payl
  const connection={provider:'gemini',model:primary,apiKey:marker};
  try{
   delete process.env.GEMINI_CHAT_MODEL;
+  delete process.env.CF_ACCOUNT_ID;
   delete process.env.CF_AI_GATEWAY_ID;
   delete process.env.CF_AIG_TOKEN;
   assert.equal((await (await GET()).json()).defaultModel,primary);
@@ -376,12 +377,44 @@ console.log('Summary logs, exactly one pre-response retry, identical Gemini payl
    streams++;return new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array([1]));},pull(c){c.error(new Error('interrupted'));}}));
   });
   await assert.rejects(() => partial(endpoint,{}).then(r=>r.text()));assert.equal(streams,1);
-  const custom=createAgentModel(connection,async(url,init)=>{
-   assert.equal(url,endpoint);assert(!new Headers(init.headers).has('cf-aig-authorization'));
-   return nativeSse([{candidates:[{content:{role:'model',parts:[{text:'Direct'}]},finishReason:'STOP'}]}]);
-  });
-  const directResult=await custom.doStream({prompt:[{role:'user',content:[{type:'text',text:'hello'}]}]});
-  for await(const part of directResult.stream)assert.notEqual(part.type,'error');
+  const gatewayBase='https://gateway.ai.cloudflare.com/v1/'+'a'.repeat(32)+'/test-gateway';
+  for(const [provider,model,path,auth] of [
+   ['gemini',primary,'/google-ai-studio/v1beta/models/'+primary+':streamGenerateContent?alt=sse','x-goog-api-key'],
+   ['claude','claude-sonnet-5-5','/anthropic/v1/messages','x-api-key'],
+   ['openai','gpt-6.2-sol','/openai/responses','authorization'],
+  ]){
+   const requests=[],logs=[];
+   const personalTrace=new ChatDiagnostics(provider,e=>logs.push(e));
+   const custom=createAgentModel({provider,model,apiKey:marker},async(url,init)=>{
+    requests.push({url,init});
+    return new Response('{}',{status:503});
+   },personalTrace);
+   await assert.rejects(()=>custom.doStream({prompt:[{role:'user',content:[{type:'text',text:'hello'}]}]}));
+   personalTrace.failure(chatFailure(new Error('simulated failure')));
+   assert.equal(requests.length,2,provider);
+   for(const {url,init} of requests){
+    assert.equal(url,gatewayBase+path);
+    assert.equal(init.redirect,'manual');
+    const h=new Headers(init.headers);
+    assert.equal(h.get(auth),provider==='openai'?'Bearer '+marker:marker);
+    if(provider!=='openai')assert(!h.has('authorization'));
+    assert.equal(h.get('cf-aig-authorization'),'Bearer test-gateway-credential');
+    assert.equal(h.get('cf-aig-collect-log-payload'),'false');
+    assert.equal(h.get('cf-aig-skip-cache'),'true');
+    assert.equal(h.get('cf-aig-max-attempts'),'1');
+    assert.equal(init.body,requests[0].init.body);
+    if(provider!=='gemini')assert.equal(JSON.parse(init.body).model,model);
+   }
+   assert.equal(logs.at(-1).gateway,true);
+   assert.deepEqual(logs.at(-1).attempts.map(a=>a.model),[model,model]);
+   assert(!JSON.stringify(logs).includes(marker));
+   await listChatModels(provider,marker,async(url,opts)=>{
+    assert(!url.includes('gateway.ai.cloudflare.com'));
+    assert(!new Headers(opts.headers).has('cf-aig-authorization'));
+    assert.equal(opts.redirect,'manual');
+    return Response.json({models:[],data:[]});
+   });
+  }
  }finally{
   for(const key of ['CF_ACCOUNT_ID','CF_AI_GATEWAY_ID','CF_AIG_TOKEN','GEMINI_CHAT_MODEL']){
    if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];

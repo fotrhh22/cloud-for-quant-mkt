@@ -49,11 +49,11 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 
 ## 제공업체와 키
 
-개인 키는 Gemini·OpenAI·Claude에 직접 연결한다. 기본 Gemini는 서버 Secret을 사용하고, 사용자 키는 현재 탭 메모리에만 유지한다. 모델 목록은 키/제공업체를 바꾸거나 새로고침할 때 확인하며, 질문마다 재조회하지 않는다. 키·요청 본문·원문 오류는 로그에 출력하지 않는다. OpenAI 응답 저장은 비활성화한다.
+운영 환경에서는 기본 Gemini와 개인 Gemini·OpenAI·Claude 채팅 모두 같은 Cloudflare AI Gateway를 사용한다. 개인 키는 요청마다 공급자 인증 헤더로 전달하며 Gateway 저장 키로 등록하지 않는다. 기본 Gemini는 서버 Secret을 사용하고, 사용자 키는 현재 탭 메모리에만 유지한다. 모델 목록 조회 및 모델군을 실제 모델 ID로 변환하는 과정에서는 Worker가 공급자에 직접 연결한다. 키·요청 본문·원문 오류는 로그에 출력하지 않는다. OpenAI 응답 저장은 비활성화한다.
 
 ## Cloudflare AI Gateway
 
-기본 채팅은 `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemini-3.8-flash` 순으로 시도한다. `GEMINI_CHAT_MODEL`이 설정돼 있으면 해당 모델을 먼저 사용하고 중복을 제외해 최대 3개까지 시도한다. 기존 3.8 설정은 삭제하거나 3.1 Flash-Lite로 변경한다.
+기본 채팅만 `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemini-3.8-flash` 순으로 시도한다. `GEMINI_CHAT_MODEL`이 설정돼 있으면 해당 모델을 먼저 사용하고 중복을 제외해 최대 3개까지 시도한다. 기존 3.8 설정은 삭제하거나 3.1 Flash-Lite로 변경한다.
 
 1. Cloudflare AI Gateway에서 `quant-marketing-copilot`을 만들고 Settings에서 Authenticated Gateway를 확인한다. [Create token for this gateway](https://developers.cloudflare.com/ai-gateway/configuration/authentication/)로 해당 Gateway의 실행 권한만 부여한다.
 2. Workers & Pages → quant-marketing-cloud → Settings → Variables and Secrets에서 Production 런타임에 아래 세 값을 함께 배포한다. 기존 `GEMINI_API_KEY`와 `DATABASE_URL`은 유지한다.
@@ -65,9 +65,11 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 | `CF_AIG_TOKEN` | Secret | 발급한 실행 토큰 원문. Bearer 접두사는 코드가 붙인다. |
 
 3. [Google AI Studio 전용 경로](https://developers.cloudflare.com/ai-gateway/usage/providers/google-ai-studio/)로 기존 Gemini 키를 전달한다. Gateway에 Google 키를 다시 등록할 필요가 없다. 캐시와 추가 재시도는 끈다. 로그를 사용할 경우 [본문 저장](https://developers.cloudflare.com/ai-gateway/observability/logging/)을 끈다. 코드도 `cf-aig-collect-log-payload: false`를 전송한다.
-4. 기본 채팅으로 질문한 후 Worker 요약 로그에서 `gateway: true`와 `attempts`의 모델 순서를 확인하고 Gateway 요청 기록과 대조한다. Gateway ID와 토큰을 둘 다 제거하면 Google 직접 연결로 복귀한다. 일부만 설정하면 구성 오류를 반환한다.
+4. 기본 채팅으로 질문한 후 Worker 요약 로그에서 `gateway: true`와 `attempts`의 모델 순서를 확인하고 Gateway 요청 기록과 대조한다. 로컬에서 세 변수를 모두 생략하면 공급자에 직접 연결한다. 일부만 설정하면 구성 오류를 반환한다.
 
-모델 전환은 Worker가 담당하므로 직접 연결에서도 작동한다. HTTP 429·502·503·504, 응답 시작 전 시간 초과나 연결 실패 시 같은 요청을 다음 모델에 보낸다. 이미 실행한 DB 조회는 반복하지 않는다. 성공한 모델을 해당 질문의 후속 단계에 유지하며 다음 질문은 기본 모델부터 시작한다. 인증·입력 오류, 사용자 취소, 이미 시작한 답변 스트림은 자동 전환하지 않는다. 실패한 마지막 질문은 Retry로 다시 보낼 수 있다.
+개인 Gemini는 `google-ai-studio/v1beta/models/…:streamGenerateContent`, Claude는 `anthropic/v1/messages`, OpenAI는 `openai/responses`로 호출한다. 개인 키는 선택 모델을 유지한다. Gateway에서 실패해도 직접 연결로 우회하지 않는다. Gateway의 추가 재시도와 캐시는 끄고 Logpush 사용 시 본문·인증 헤더가 내보내지지 않도록 별도 확인한다.
+
+기본 Gemini 모델 전환은 Worker가 담당하므로 직접 연결에서도 작동한다. HTTP 429·502·503·504, 응답 시작 전 시간 초과나 연결 실패 시 같은 요청을 다음 모델에 보낸다. 이미 실행한 DB 조회는 반복하지 않는다. 성공한 모델을 해당 질문의 후속 단계에 유지하며 다음 질문은 기본 모델부터 시작한다. 인증·입력 오류, 사용자 취소, 이미 시작한 답변 스트림은 자동 전환하지 않는다. 실패한 마지막 질문은 Retry로 다시 보낼 수 있다.
 
 ## 실패 진단과 시간 로그
 
@@ -79,7 +81,7 @@ P-reference는 서버의 턴별 근거 저장소가 부여한다. 재검색과 �
 | `elapsed_ms` | 요청 시작부터의 전체 시간 |
 | `stage_ms` / `step_ms` | 현재 단계 시간 / 해당 모델 step 시작부터의 시간 |
 | `step` / `tool` | 모델 호출 단계 번호 / 실행한 검색·상세 조회 도구 이름 |
-| `attempts` | 시도 순서대로 모델 단계, 모델명(기본 연결), HTTP 상태와 대기 시간(ms) |
+| `attempts` | 시도 순서대로 모델 단계, 모델명, HTTP 상태와 대기 시간(ms) |
 | `category`, `code`, `upstream_status`, `timeout_kind` | 실패 원인 분류·코드·제공자 상태·시간 제한 종류 |
 
 요청당 `request_complete` 또는 `request_failed` 한 건으로 집계한다. `first_text_ms`는 서버 첫 출력, `searches`는 병렬 실행을 포함한 도구별 소요 시간과 결과, `usage`는 단계별 종료 사유와 제공자가 반환한 토큰 수다. HTTP 응답을 얻지 못한 시도는 상태 코드가 없다.

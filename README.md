@@ -35,10 +35,10 @@ npm run dev
 | `DATABASE_URL_DIRECT` | 선택: 수집·SQL 적재 시 direct 연결 우선 사용 |
 | `GEMINI_API_KEY` | 기본 Gemini 채팅 및 별도 Bio 생성 배치 |
 | `GEMINI_CHAT_MODEL` | 선택: 기본 채팅 모델. 현재 코드 기본값 `gemini-3.1-flash-lite` |
-| `CF_ACCOUNT_ID`, `CF_AI_GATEWAY_ID`, `CF_AIG_TOKEN` | 선택 사항. 기본 채팅의 [Cloudflare AI Gateway 설정](docs/RESEARCH_COPILOT.md#cloudflare-ai-gateway). 토큰은 Worker Secret에 저장 |
+| `CF_ACCOUNT_ID`, `CF_AI_GATEWAY_ID`, `CF_AIG_TOKEN` | 기본 및 개인 키 채팅 공통 [Cloudflare AI Gateway 설정](docs/RESEARCH_COPILOT.md#cloudflare-ai-gateway). 토큰은 Worker Secret에 저장 |
 | `OPENALEX_API_KEY` | 수집 작업용. 사이트 조회만 할 때는 불필요 |
 
-사용자 Gemini·OpenAI·Claude 키는 사이트 연결 설정에서 입력하며 서버 환경변수에 등록하지 않는다. 개인 키는 현재 탭 메모리에서만 유지한다. 실제 비밀 값은 Git에 넣거나 `NEXT_PUBLIC_*`로 노출하지 않는다.
+사용자 Gemini·OpenAI·Claude 키는 사이트 연결 설정에서 입력하며 서버 환경변수에 등록하지 않는다. 개인 키는 탭 메모리에 유지하며 채팅 생성은 설정된 Gateway를 경유하고 모델 목록은 서버가 공급자에 직접 조회한다. 실제 비밀 값은 Git에 넣거나 `NEXT_PUBLIC_*`로 노출하지 않는다.
 
 ## 검증과 배포
 
