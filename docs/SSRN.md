@@ -1,6 +1,8 @@
 # SSRN library
 
-Research → SSRN uses OpenAlex works with any location in S4210172589, dated from 2022 through the UTC run date, and at least one of T11161, T12384, T11536, T10609, T13355 or T11437. The year follows the current OpenAlex record and may move with publication. It is not necessarily the first SSRN posting year.
+Research → SSRN uses OpenAlex works with any location in S4210172589, dated from 2022 through the UTC run date, and at least one of T11161, T12384, T11536, T10609, T13355 or T11437. OpenAlex year controls inclusion. Display, filters, sorting and keyword counts use the earliest Crossref posted year across linked SSRN DOIs. This can precede 2022. The UI labels fallback OpenAlex years. Journal publication dates remain independent.
+
+Each sync queries the public Crossref REST API only for SSRN DOIs absent from quant_mkt.ssrn_crossref_dates. No Crossref key is required. A successful lookup without a posted year is cached as NULL, including a DOI absent from the result set. Later corrections to known DOIs are not automatically fetched. Transport failures abort the import before database writes. The initial schema and year migration run in the same transaction as the snapshot.
 
 The monthly workflow runs at 03:17 UTC on the first day. It requires OPENALEX_API_KEY and DATABASE_URL_DIRECT or DATABASE_URL. It is independently scheduled after the other imports. It does not wait for them. A later full refresh reconciles any late publications.
 

@@ -163,7 +163,10 @@ def prepare(works,db,old):
             row['search_text']=' '.join([row['title'],a['abstract'] or '']+[k['name'] for k in a['keywords']+a['authors']]).lower()
     return list(rows.values())
 
-def sync(rows):
+def sync(rows, additions):
+    date_rows='\n'.join(d+'\t'+(str(y) if y else r'\N') for d,y in additions.items())
+    date_copy=("COPY quant_mkt.ssrn_crossref_dates(doi,posted_year) FROM stdin;\n"+date_rows+"\n\\.") if additions else ""
+
     fields=list(rows[0])
     changes=','.join(fields[1:])
     ddl=(ROOT/'db/migrations/011_ssrn.sql').read_text()
@@ -171,6 +174,8 @@ def sync(rows):
     sql=f"""BEGIN;
     SELECT pg_advisory_xact_lock(210011);
     {ddl}
+    {(ROOT/'db/migrations/012_ssrn_posted.sql').read_text()}
+    {date_copy}
     CREATE TEMP TABLE incoming (data jsonb) ON COMMIT DROP;
     COPY incoming FROM stdin;
 {payload}
@@ -186,6 +191,17 @@ def sync(rows):
     WHERE ({','.join('w.'+k for k in fields[1:])}) IS DISTINCT FROM ({','.join('excluded.'+k for k in fields[1:])});
     UPDATE quant_mkt.ssrn_works SET active=false,updated_at=now()
     WHERE active AND id NOT IN (SELECT data->>'id' FROM incoming);
+    WITH years AS (
+        SELECT w.id,min(c.posted_year) AS y
+        FROM quant_mkt.ssrn_works w
+        LEFT JOIN LATERAL unnest(w.dois) d(doi) ON true
+        LEFT JOIN quant_mkt.ssrn_crossref_dates c ON c.doi=d.doi
+        WHERE w.active GROUP BY w.id
+    )
+    UPDATE quant_mkt.ssrn_works w SET posted_year=years.y,updated_at=now()
+    FROM years WHERE w.id=years.id AND w.posted_year IS DISTINCT FROM years.y;
+    CREATE INDEX IF NOT EXISTS ssrn_display_year ON quant_mkt.ssrn_works
+      ((coalesce(posted_year,year)) DESC,id) WHERE active AND representative=id;
     COMMIT;"""
     print(query(sql))
 
@@ -206,6 +222,9 @@ def main():
     visible=[r for r in rows if r['active'] and r['id']==r['representative']]
     print(dict(source=len(rows),visible=len(visible),publications=collections.Counter((r['publication'] or {}).get('method') for r in visible),
                linked=sum(bool(r['faculty']) for r in visible),working=sum(bool(r['faculty']) and not r['publication'] for r in visible)),flush=True)
-    if args.execute:sync(rows)
+    if args.execute:
+        from ssrn_dates import resolve
+        additions=resolve({d for r in rows for d in r['dois']})
+        sync(rows,additions)
 
 if __name__=='__main__':main()

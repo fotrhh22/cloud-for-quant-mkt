@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+import ssrn_dates
 from refresh_ssrn import prepare, authors_match
 
 def sample(i='W1',doi='10.2139/ssrn.1',aid='A1'):
@@ -11,6 +13,16 @@ class SSRN(unittest.TestCase):
         self.db=dict(faculty=[dict(id='prof',ids=['A1'])],
                      papers=[dict(id='W2',doi='10.1000/p',title='A paper!',journal='Journal',year=2025,
                                   authors=[dict(id='A1',orcid='O1')])])
+
+    def test_posted_only(self):
+        self.assertEqual(ssrn_dates.posted({'posted':{'date-parts':[[2021,7,9]]}}),2021)
+        self.assertIsNone(ssrn_dates.posted({'issued':{'date-parts':[[2025]]}}))
+
+    def test_cached_missing_year_is_not_requested_again(self):
+        with patch.object(ssrn_dates,'query',side_effect=['t','{"a":2019,"b":null}']), \
+             patch.object(ssrn_dates,'lookup',return_value={'c':2024}) as lookup:
+            self.assertEqual(ssrn_dates.resolve({'a','b','c'}),{'c':2024})
+            lookup.assert_called_once_with({'c'})
 
     def test_title_and_id(self):
         r=prepare([sample()],self.db,[])[0]

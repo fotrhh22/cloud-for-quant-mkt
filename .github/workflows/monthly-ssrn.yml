@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client
       - run: python scripts/test_ssrn.py
-      - name: Reconcile all SSRN works since 2022
+      - name: Refresh OpenAlex and fetch Crossref dates for new SSRN DOIs
         env:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

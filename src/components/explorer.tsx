@@ -53,10 +53,11 @@ function MultiSelect({label,options,values,onChange,searchable=false,onOpen,onSe
   </details>;
 }
 
-function preloadFaculty(id:string){preloadPublicData(`/api/faculty/${id}/profile`);preloadPublicData(`/api/faculty/${id}/research?offset=0`);}
+function workingUrl(id:string,page=1){return `/api/research/ssrn?faculty=${id}&page=${page}`;}
+function preloadFaculty(id:string){preloadPublicData(workingUrl(id));preloadPublicData(`/api/faculty/${id}/profile`);preloadPublicData(`/api/faculty/${id}/research?offset=0`);}
 
 function FacultyCard({person,university:u,global,onOpen}:{person:Faculty;university:University;global:boolean;onOpen:()=>void}) {
-  return <button className="faculty-card" onPointerEnter={()=>preloadFaculty(person.id)} onFocus={()=>preloadFaculty(person.id)} onClick={onOpen} aria-label={`View ${person.name}, ${u.shortName}`}>
+  return <button className="faculty-card" onPointerDown={()=>preloadFaculty(person.id)} onPointerEnter={()=>preloadFaculty(person.id)} onFocus={()=>preloadFaculty(person.id)} onClick={onOpen} aria-label={`View ${person.name}, ${u.shortName}`}>
     <Portrait person={person}/>
     <div className="faculty-card-copy"><h3>{person.name}</h3>
       {global&&<div className="card-university"><Logo university={u} small/>{u.shortName}</div>}
@@ -72,24 +73,25 @@ function PaperKeywords({keywords,onKeyword}:{keywords:Faculty['papers'][number][
 }
 
 function WorkingPapers({id,onKeyword}:{id:string;onKeyword:(id:string)=>void}) {
-  const [data,setData]=useState<import('@/lib/research-types').ResearchResults|null>(null);
+  const [data,setData]=useState<import('@/lib/research-types').ResearchResults|null>(()=>peekPublicData<import('@/lib/research-types').ResearchResults>(workingUrl(id))??null);
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState(false);
   const [page,setPage]=useState(1);
   useEffect(()=>{
     let active=true;
     setError(false);
-    publicData<import('@/lib/research-types').ResearchResults>(`/api/research/ssrn?faculty=${id}&page=${page}`)
+    publicData<import('@/lib/research-types').ResearchResults>(workingUrl(id,page))
       .then(next=>{if(active)setData(prev=>page===1||!prev?next:{...next,items:[...prev.items,...next.items]});})
       .catch(()=>{if(active)setError(true);});
     return ()=>{active=false;};
   },[id,page,retry]);
-  if(!error&&!data?.total)return null;
+  if(!error&&data?.total===0)return null;
   return <section className="publication-section">
     <div className="research-header"><h3>Working Papers</h3><p className="muted research-count">SSRN{data&&` · ${data.total}`}</p></div>
+    {!data&&!error&&<div className="working-placeholder" role="status">Loading working papers…</div>}
     {data&&<div className="publication-scroll working-scroll" role="region" aria-label="Working papers" tabIndex={0}>
       <ol className="publication-list">{data.items.map(paper=><li key={paper.id} className="publication-entry">
-        <div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">SSRN · {paper.year}</p></div>
+        <div className="publication-main"><a className="publication-title" href={paper.url} target="_blank" rel="noreferrer">{paper.title}<ExternalLink size={13}/></a><p className="publication-meta">SSRN · {paper.year}{paper.yearSource==='openalex'?' · OpenAlex year':''}</p></div>
         <PaperKeywords keywords={paper.keywords} onKeyword={onKeyword}/>
         {paper.abstract&&<details className="publication-abstract"><summary>Abstract</summary><p>{paper.abstract}</p></details>}
       </li>)}</ol>

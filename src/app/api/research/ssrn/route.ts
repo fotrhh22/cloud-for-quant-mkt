@@ -21,10 +21,14 @@ export async function GET(request:Request) {
     return Response.json({error:'Invalid filters'},{status:400});
   }
   const {year,query,keywords,page}=filters;
-  return cachedPublicJson(request,'ssrn:'+JSON.stringify([year,query,keywords,page,topic,status,faculty,facet,term]),async()=>{
+  return cachedPublicJson(request,'ssrn-v2:'+JSON.stringify([params.get('years')==='1',year,query,keywords,page,topic,status,faculty,facet,term]),async()=>{
     const sql=neon(process.env.DATABASE_URL!,{fetchOptions:{signal:AbortSignal.timeout(15000)}});
+    if(params.get('years')==='1'){
+      const years=await sql.query('SELECT DISTINCT coalesce(posted_year,year) AS year FROM quant_mkt.ssrn_works WHERE active AND representative=id ORDER BY 1 DESC');
+      return years.map(row=>row.year);
+    }
     const where=`active AND id=representative
-      AND ($1::integer IS NULL OR year=$1)
+      AND ($1::integer IS NULL OR coalesce(posted_year,year)=$1)
       AND ($2='' OR topics @> ARRAY[$2]::text[])
       AND ($3='' OR (publication IS NOT NULL)=($3='published'))
       AND ($4='' OR strpos(search_text,lower($4))>0)
@@ -39,12 +43,12 @@ export async function GET(request:Request) {
       return {items:rows,total:rows[0]?.total??0};
     }
     const pageSize=20;
-    const rows=await sql.query(`SELECT id,title,year,article,publication,faculty,count(*) OVER()::int total
+    const rows=await sql.query(`SELECT id,title,coalesce(posted_year,year) AS year,posted_year,article,publication,faculty,count(*) OVER()::int total
       FROM quant_mkt.ssrn_works WHERE ${where}
       AND (cardinality($6::text[])=0 OR EXISTS(SELECT FROM jsonb_array_elements(article->'keywords') k WHERE k->>'id'=ANY($6)))
-      ORDER BY year DESC,id LIMIT 20 OFFSET $7`,[...args,keywords,(page-1)*pageSize]);
+      ORDER BY coalesce(posted_year,year) DESC,id LIMIT 20 OFFSET $7`,[...args,keywords,(page-1)*pageSize]);
     return {page,pageSize,total:rows[0]?.total??0,items:rows.map(r=>({
-      id:r.id,title:r.title,year:r.year,publication:r.publication,facultyIds:r.faculty,
+      id:r.id,title:r.title,year:r.year,yearSource:r.posted_year?'crossref':'openalex',publication:r.publication,facultyIds:r.faculty,
       journal:'SSRN',datePrecision:'year',url:r.article.url,abstract:r.article.abstract,
       keywords:r.article.keywords,authors:r.article.authors.map((a:{name:string})=>({name:a.name}))
     }))};

@@ -166,3 +166,4 @@ html{scrollbar-gutter:stable}
 .ssrn-publication{margin:6px 0 10px;white-space:normal;text-align:left}
 .publication-scroll.working-scroll{max-height:min(450px,60dvh)}
 @media(max-width:800px){.library-filters.ssrn-filters{grid-template-columns:1fr 1fr}.ssrn-filters>label:last-of-type,.ssrn-filters .research-keyword-filter{grid-column:1/-1}}
+.working-placeholder{min-height:104px;padding:16px;color:#68788c;font-size:14px}
