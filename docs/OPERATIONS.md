@@ -68,6 +68,8 @@ Secret 값은 대화형 입력창에 넣는다. CLI 배포는 실제 서비스 �
 
 Actions에 기존 `OPENALEX_API_KEY`, `DATABASE_URL_DIRECT` 또는 `DATABASE_URL`과 함께 `CF_ACCOUNT_ID`(Variable 또는 Secret), Workers AI 실행 권한의 `CLOUDFLARE_API_TOKEN`(Secret)이 필요하다. Worker의 Gateway 토큰을 자동으로 읽지 않는다.
 
+검색 인덱스는 원본에서 빠진 교수 논문과 연결을 파생 테이블에서만 정리한다. 기존 교수 원본 키 또는 SSRN 제외 교수 연결의 1% 초과 누락, 저널 원본 키나 교수 자체의 누락은 자동 반영하지 않고 롤백한다.
+
 교수 갱신은 Neon 기준선을 가져와 수집 후 연구 관련 JSON 필드만 병합한다. 교수 집합 변경, 기존 논문의 0건 전환·급감, 전체 연결의 20% 이상 감소는 import 전에 중단한다. 정당한 감소는 보고서를 검토한 뒤 수동 실행의 `allow_large_drop`을 사용한다.
 
 저널 갱신은 완전한 페이지 수신을 확인하고 트랜잭션·DB advisory lock 안에서 upsert한다. 최근 범위 밖 논문을 삭제하지 않고, 이번 응답에 없는 기존 초록·키워드·권호·연결을 보존한다. 전체 과거 기간을 매월 다시 조회하는 작업은 아니다.

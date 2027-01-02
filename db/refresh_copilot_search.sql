@@ -78,18 +78,23 @@ DO $$
 BEGIN
  IF (SELECT count(*) FROM resolved)<>(SELECT count(*) FROM raw)
  OR (SELECT count(*) FROM people)<>(SELECT count(*) FROM quant_mkt.directory_faculty_records)
- OR EXISTS(SELECT FROM quant_mkt.paper_search_sources s WHERE s.source_key NOT LIKE 'ssrn:%' AND NOT EXISTS(SELECT FROM resolved r WHERE r.source_key=s.source_key))
+ -- Allow small upstream corrections but abort on >1% faculty source or link loss.
+ OR EXISTS(SELECT FROM quant_mkt.paper_search_sources s WHERE s.source_key LIKE 'journal:%'
+           AND NOT EXISTS(SELECT FROM resolved r WHERE r.source_key=s.source_key))
+ OR (SELECT count(*) FROM quant_mkt.paper_search_sources s WHERE s.source_key LIKE 'faculty:%'
+     AND NOT EXISTS(SELECT FROM resolved r WHERE r.source_key=s.source_key))
+    > (SELECT count(*)/100 FROM quant_mkt.paper_search_sources WHERE source_key LIKE 'faculty:%')
+ OR (SELECT count(*) FROM quant_mkt.paper_faculty_map f WHERE f.paper_id NOT LIKE 'ssrn:%'
+     AND NOT EXISTS(SELECT FROM links l WHERE l.paper_id=f.paper_id AND l.faculty_id=f.faculty_id))
+    > (SELECT count(*)/100 FROM quant_mkt.paper_faculty_map WHERE paper_id NOT LIKE 'ssrn:%')
  OR EXISTS(SELECT FROM quant_mkt.faculty_search f WHERE NOT EXISTS(SELECT FROM people p WHERE p.faculty_id=f.faculty_id))
  THEN RAISE EXCEPTION 'Missing source rows or faculty. Review removals before rebuilding'; END IF;
 END $$;
 
--- Retire inactive or replaced SSRN representatives only in the derived projection.
-DELETE FROM quant_mkt.paper_faculty_map f WHERE paper_id LIKE 'ssrn:%'
- AND NOT EXISTS (SELECT FROM links l WHERE l.paper_id=f.paper_id AND l.faculty_id=f.faculty_id);
-DELETE FROM quant_mkt.paper_search_sources s WHERE source_key LIKE 'ssrn:%'
- AND NOT EXISTS (SELECT FROM resolved r WHERE r.source_key=s.source_key);
-DELETE FROM quant_mkt.paper_search p WHERE paper_id LIKE 'ssrn:%'
- AND NOT EXISTS (SELECT FROM merged m WHERE m.paper_id=p.paper_id);
+-- Reconcile expired records only in the derived projection.
+DELETE FROM quant_mkt.paper_faculty_map f WHERE NOT EXISTS (SELECT FROM links l WHERE l.paper_id=f.paper_id AND l.faculty_id=f.faculty_id);
+DELETE FROM quant_mkt.paper_search_sources s WHERE NOT EXISTS (SELECT FROM resolved r WHERE r.source_key=s.source_key);
+DELETE FROM quant_mkt.paper_search p WHERE NOT EXISTS (SELECT FROM merged m WHERE m.paper_id=p.paper_id);
 -- Do not reset existing embeddings on an unchanged snapshot.
 INSERT INTO quant_mkt.paper_search AS p(paper_id,title,journal,year,publication_date,url,abstract,doi,openalex_id,keywords,search_vector)
  SELECT * FROM merged
