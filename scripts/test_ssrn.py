@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 import ssrn_dates
-from refresh_ssrn import prepare, authors_match
+from refresh_ssrn import prepare, authors_match, faculty_works, fetch_scope
 
 def sample(i='W1',doi='10.2139/ssrn.1',aid='A1'):
     return dict(id=i,doi=doi,title='A Paper',publication_year=2024,
@@ -13,6 +13,47 @@ class SSRN(unittest.TestCase):
         self.db=dict(faculty=[dict(id='prof',ids=['A1'])],
                      papers=[dict(id='W2',doi='10.1000/p',title='A paper!',journal='Journal',year=2025,
                                   authors=[dict(id='A1',orcid='O1')])])
+
+    def test_directory_scope(self):
+        roster=self.db['faculty']+[dict(id='other',ids=[],name='Ada Smith')]
+        w=sample()
+        w['topics']=[dict(id='https://openalex.org/T11045')]
+        with patch('refresh_ssrn.fetch_scope',side_effect=[
+            {'W1':w},{'W1':w,'W2':sample('W2'),'W3':dict(sample('W3'),authorships=[])}
+        ]) as fetch:
+            self.assertEqual(set(faculty_works(roster,'2027-01-01')),{'W1','W2'})
+            self.assertEqual([c.args[0] for c in fetch.call_args_list],
+                             ['author.id:A1','raw_author_name.search:Ada Smith'])
+
+    def test_direct_lookup_requires_roster_and_live_ssrn(self):
+        from refresh_ssrn import supplement, CHECK_DOIS, SOURCE
+        w=sample(doi=CHECK_DOIS[0])
+        w.update(publication_date='2024-01-01',type='preprint',is_retracted=False,abstract_inverted_index=None)
+        w['locations'][0]['source']={'id':'https://openalex.org/'+SOURCE}
+        works={}
+        with patch('refresh_ssrn.oa.api',return_value=w):
+            supplement(works,[],'2027-01-01')
+            self.assertFalse(works)
+            w['is_pulled']=True
+            supplement(works,self.db['faculty'],'2027-01-01')
+            self.assertFalse(works)
+            w['is_pulled']=False
+            supplement(works,self.db['faculty'],'2027-01-01')
+            self.assertIn('W1',works)
+
+    def test_retry_smaller_batches(self):
+        from openalex_client import APIError
+        with patch('refresh_ssrn.fetch_scope',side_effect=[
+            APIError('HTTP_504:query_timeout'),{'W1':sample()},{'W2':sample('W2')}
+        ]) as fetch:
+            result=faculty_works([dict(ids=['A1','A2'])],'2027-01-01')
+            self.assertEqual(set(result),{'W1','W2'})
+            self.assertEqual(fetch.call_count,3)
+
+    def test_incomplete_author_pages(self):
+        with patch('refresh_ssrn.oa.api',return_value={'meta':{'count':2},'results':[sample()]}):
+            with self.assertRaises(ValueError):
+                fetch_scope('author.id:A1','2027-01-01')
 
     def test_posted_only(self):
         self.assertEqual(ssrn_dates.posted({'posted':{'date-parts':[[2021,7,9]]}}),2021)

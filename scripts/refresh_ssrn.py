@@ -1,4 +1,4 @@
-"""Full OpenAlex SSRN snapshot, independent of the directory. Default is dry run."""
+"""Full OpenAlex SSRN snapshot, six topics plus directory authors. Default is dry run."""
 import argparse, collections, datetime, gzip, json, re, unicodedata
 import openalex_client as oa
 from neon_db import query, ROOT
@@ -8,14 +8,10 @@ SOURCE = 'S4210172589'
 CACHE = ROOT/'data/ssrn_snapshot'
 FIELDS = 'id,doi,title,publication_year,type,locations,authorships,keywords,topics,is_retracted,abstract_inverted_index'
 
-def download():
-    oa.set_refresh_mode()
-    oa.CACHE = CACHE/'pages'
-    oa.CACHE.mkdir(parents=True,exist_ok=True)
+def fetch_scope(scope, today):
     cursor = '*'
     works = {}
-    today = datetime.datetime.now(datetime.timezone.utc).date()
-    filters = f'locations.source.id:{SOURCE},topics.id:{TOPICS},from_publication_date:2022-01-01,to_publication_date:{today}'
+    filters = f'locations.source.id:{SOURCE},{scope},from_publication_date:2022-01-01,to_publication_date:{today}'
     while cursor:
         page = oa.api('works', {'filter':filters,'select':FIELDS,'per_page':100,'cursor':cursor})
         meta = page['meta']
@@ -28,6 +24,76 @@ def download():
         cursor = meta.get('next_cursor')
         if before == len(works) or not cursor:
             raise ValueError('Incomplete SSRN pagination')
+    return works
+
+def author_names(work):
+    return {norm(name) for a in work['authorships']
+            for name in (a.get('raw_author_name'),a['author'].get('display_name')) if name}
+
+def faculty_works(faculty,today):
+    ids=sorted({i.rsplit('/',1)[-1] for f in faculty for i in f['ids'] or []})
+    if not ids or not all(re.fullmatch('A[0-9]+',i) for i in ids):
+        raise ValueError('Invalid roster author IDs')
+    works={}
+    def collect(batch):
+        try:
+            works.update(fetch_scope('author.id:'+'|'.join(batch),today))
+        except oa.APIError as error:
+            if len(batch)<2 or 'HTTP_504' not in str(error):
+                raise
+            mid=len(batch)//2
+            collect(batch[:mid])
+            collect(batch[mid:])
+    for start in range(0,len(ids),40):
+        collect(ids[start:start+40])
+    missing=[f for f in faculty if not f['ids']]
+    for person in missing:
+        name=person['name']
+        found=fetch_scope('raw_author_name.search:'+name,today)
+        works.update({k:w for k,w in found.items() if norm(name) in author_names(w)})
+    print('Roster:',len(faculty),'name fallback:',len(missing),'faculty works:',len(works),flush=True)
+    return works
+
+# Known list-index omission. Recheck the live record and roster on every run.
+CHECK_DOIS = ('10.2139/ssrn.5294893',)
+
+def supplement(works,faculty,today):
+    ids={a for person in faculty for a in person['ids'] or []}
+    indexed={doi(loc.get('doi')) for w in works.values() for loc in w['locations']}
+    for candidate in CHECK_DOIS:
+        if candidate in indexed:
+            continue
+        try:
+            w=oa.api('works/https://doi.org/'+candidate)
+        except oa.APIError as error:
+            if 'HTTP_404' in str(error):continue
+            raise
+        if (w.get('is_pulled') or w.get('is_retracted')
+            or not '2022-01-01' <= w['publication_date'] <= str(today)
+            or not any(a['author']['id'] in ids for a in w['authorships'])
+            or not any(doi(l.get('doi'))==candidate and
+                       (l.get('source') or {}).get('id','').endswith('/'+SOURCE)
+                       for l in w['locations'])):
+            continue
+        works[w['id']]={k:w[k] for k in FIELDS.split(',')}
+
+def download(faculty,reuse_topics=False):
+    if not reuse_topics:oa.set_refresh_mode()
+    oa.CACHE = CACHE/'pages'
+    oa.CACHE.mkdir(parents=True,exist_ok=True)
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    if reuse_topics:
+        with gzip.open(CACHE/'works.json.gz') as f:
+            works={w['id']:w for w in json.load(f) if any(
+                t['id'].split('/')[-1] in TOPICS.split('|') for t in w['topics'])}
+    else:
+        works=fetch_scope('topics.id:'+TOPICS,today)
+    if len(works)<12000:raise ValueError('Incomplete topic scope')
+    extra=faculty_works(faculty,today)
+    if not extra:raise ValueError('Empty faculty scope')
+    print('Topic works:',len(works),'overlap:',len(works.keys() & extra.keys()),flush=True)
+    works.update(extra)
+    supplement(works,faculty,today)
     tmp = CACHE/'snapshot.tmp'
     with gzip.open(tmp,'wt') as f:
         json.dump(list(works.values()),f)
@@ -124,7 +190,7 @@ def prepare(works,db,old):
         if aids and all(aids) and norm(w['title']):
             link(i,(norm(w['title']),tuple(sorted(aids))))
         people={ids[a] for a in aids if a in ids}
-        names={norm(a.get('raw_author_name') or a['author'].get('display_name')) for a in w['authorships']}
+        names=author_names(w)
         people.update(f['id'] for f in fallback if norm(f['name']) in names)
         ds={doi(l.get('doi')) for l in w['locations'] if doi(l.get('doi')).startswith('10.2139/ssrn.')}
         link_url=i
@@ -210,11 +276,11 @@ def main():
     parser.add_argument('--refresh',action='store_true')
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args()
-    if args.refresh:download()
+    db=baseline()
+    if args.refresh:download(db['faculty'])
     with gzip.open(CACHE/'works.json.gz') as f:works=json.load(f)
     if len(works)<12000 or len(works)!=len({w['id'] for w in works}):
         raise ValueError('Incomplete snapshot')
-    db=baseline()
     old=[]
     if query("SELECT to_regclass('quant_mkt.ssrn_works') IS NOT NULL")=='t':
         old=json.loads(query("SELECT coalesce(json_agg(json_build_object('id',id,'dois',dois,'publication',publication) ORDER BY active,id),'[]') FROM quant_mkt.ssrn_works"))
