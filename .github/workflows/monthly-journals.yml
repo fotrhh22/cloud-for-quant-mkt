@@ -1,9 +1,7 @@
 name: Monthly marketing journal refresh
 
 on:
-  schedule:
-    # First day of each month, 09:37 Asia/Seoul (00:37 UTC).
-    - cron: '37 0 1 * *'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

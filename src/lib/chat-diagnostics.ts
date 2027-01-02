@@ -41,11 +41,11 @@ export class ChatDiagnostics{
   return{stage:active?'search' as const:this.stage,stage_ms:Math.round(performance.now()-(active?.started??this.stageStarted)),step:this.step,step_ms:Math.round(performance.now()-this.stepStarted),tool:active?.tool};
  }
  startTool(tool:string){const id=++this.sequence;this.active.set(id,{tool,started:performance.now()});return id;}
- endTool(id:number,outcome:'success'|'rejected'|'error',error?:ChatError){
+ endTool(id:number,outcome:'success'|'rejected'|'error',error?:ChatError,reason?:string){
   const active=this.active.get(id);if(!active)return;
   const duration=Math.round(performance.now()-active.started);
   if(error)error.details={...error.details,stage:'search',stageMs:duration};
-  this.searches.push({step:this.step,ms:duration,tool:active.tool,outcome,category:error?.details.category,code:error?.details.code,timeout_kind:error?.details.timeoutKind});
+  this.searches.push({step:this.step,ms:duration,tool:active.tool,outcome,reason,category:error?.details.category,code:error?.details.code,timeout_kind:error?.details.timeoutKind});
   this.active.delete(id);
  }
  private searches:Metadata[]=[];
@@ -73,8 +73,8 @@ export class ChatDiagnostics{
  modelRetry(reason:string,toolResults?:number){
   this.write('model_retry',{reason,reused_tool_results:toolResults});
  }
- modelUsage(inputTokens:number|undefined,outputTokens:number|undefined,finishReason?:string){
-  this.usage.push({step:this.step,finish_reason:finishReason,input_tokens:inputTokens,output_tokens:outputTokens});
+ modelUsage(inputTokens:number|undefined,outputTokens:number|undefined,finishReason?:string,role?:string){
+  this.usage.push({step:this.step,model:this.activeModel,role,finish_reason:finishReason,input_tokens:inputTokens,output_tokens:outputTokens});
  }
  private summary(){
   return {gateway:this.gateway,first_text_ms:this.firstTextMs,attempts:this.attempts,searches:this.searches,usage:this.usage};

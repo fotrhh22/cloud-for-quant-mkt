@@ -9,6 +9,7 @@
   "workers_dev": true,
   "observability": {"enabled": true},
   "keep_vars": true,
+  "ai": {"binding": "AI"},
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

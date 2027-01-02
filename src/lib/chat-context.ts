@@ -1,6 +1,8 @@
+import { type Retrieval, indexedDetail, indexedFaculty, indexedResearch } from './chat-search-index';
 import { neon } from '@neondatabase/serverless';
+const useIndex=()=>process.env.COPILOT_SEARCH_INDEX!=='0';
 export type ContextFaculty={id:string;name:string;university:string;rank:string;bio:string|null};
-export type ContextPaper={id:string;title:string;abstract:string|null;journal:string;year:number|null;publication_date:string|null;url:string;doi:string|null;faculty_ids:string[];keywords:{id:string;name:string}[]};
+export type ContextPaper={ssrn?:{posted_year:number|null;publication:{journal:string;year:number|null;doi:string|null}|null}|null;id:string;title:string;abstract:string|null;journal:string;year:number|null;publication_date:string|null;url:string;doi:string|null;faculty_ids:string[];keywords:{id:string;name:string}[]};
 export type ResearchSearch={queries:string[];faculty_ids?:string[];from_date?:string|null;to_date?:string|null;journal?:string|null;offset?:number;limit?:number};
 export type FacultySearch={queries:string[];university?:string|null;offset?:number;limit?:number};
 export function todayKst(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
@@ -41,9 +43,10 @@ async function linkedFaculty(ids:string[],signal?:AbortSignal){
  const rows=await database(signal).query(`SELECT ${facultyColumns} FROM ${facultyFrom} WHERE f.faculty_id::text=ANY($1::text[]) ORDER BY array_position($1::text[],f.faculty_id::text)`,[[...new Set(ids)]]);
  return (rows as ContextFaculty[]).map(f=>({...f,bio:null}));
 }
-export async function searchResearch(input:ResearchSearch,signal?:AbortSignal){
+export async function searchResearch(input:ResearchSearch,signal?:AbortSignal,retrieval?:Retrieval){
  const limit=Math.max(1,Math.min(12,input.limit??8));const offset=Math.max(0,Math.min(200,input.offset??0));
- const rows=await database(signal).query(`${paperCte}, matched AS (
+ const indexed=useIndex()?await indexedResearch(input,input.to_date??todayKst(),offset,limit,signal,retrieval):null;
+ const rows=indexed?.papers??await database(signal).query(`${paperCte}, matched AS (
  SELECT *,COALESCE((SELECT max(ts_rank_cd(search_doc,plainto_tsquery('english',q))) FROM unnest($1::text[]) q),0) AS score FROM papers p
  WHERE (cardinality($1::text[])=0 OR EXISTS(SELECT 1 FROM unnest($1::text[]) q WHERE search_doc @@ plainto_tsquery('english',q)))
  AND (cardinality($2::text[])=0 OR EXISTS(SELECT 1 FROM papers m WHERE m.dedup=p.dedup AND m.faculty_ids && $2::text[]))
@@ -54,30 +57,32 @@ export async function searchResearch(input:ResearchSearch,signal?:AbortSignal){
  SELECT * FROM unique_papers ORDER BY score DESC,year DESC NULLS LAST,title OFFSET $6 LIMIT $7)
  SELECT ${paperColumns} FROM selected p`,[input.queries,input.faculty_ids??[],input.from_date??null,input.to_date??todayKst(),input.journal??null,offset,limit+1]);
  const papers=(rows as ContextPaper[]).slice(0,limit).map(p=>compactPaper(p,500));
- const faculty=await linkedFaculty(papers.flatMap(p=>p.faculty_ids),signal);
- return{papers,faculty,has_more:rows.length>limit,next_offset:rows.length>limit?offset+limit:null,applied_filters:{...input,limit,offset,to_date:input.to_date??todayKst()},scope:'Candidates ranked by text relevance, not an exhaustive review. Queries are alternatives (OR); words within each phrase are combined (AND). Missing faculty links mean unlinked, not absent from the roster. Year-only dates are filtered as January 1. Use get_research for longer abstracts or change the queries for another search.'};
+ const faculty=indexed?.faculty??await linkedFaculty(papers.flatMap(p=>p.faculty_ids),signal);
+ const has_more=indexed?.has_more??(rows.length>limit);
+ return{papers,faculty,has_more,next_offset:has_more?offset+limit:null,applied_filters:{...input,limit,offset,to_date:input.to_date??todayKst()},scope:(indexed && indexed.mode!=='keyword' ? 'Ranked '+indexed.mode+' candidates. Semantic matches may lack the exact terms. Verify relevance before citing.' : 'Candidates ranked by text relevance, not an exhaustive review. Queries are alternatives (OR); words within each phrase are combined (AND).')+' Missing faculty links mean unlinked, not absent from the roster. Year-only dates are filtered as January 1. Use get_research for longer abstracts or change the queries for another search.'};
 }
 export async function searchFaculty(input:FacultySearch,signal?:AbortSignal){
  const limit=Math.max(1,Math.min(12,input.limit??8));const offset=Math.max(0,Math.min(200,input.offset??0));
- const rows=await database(signal).query(`SELECT ${facultyColumns} FROM ${facultyFrom}
+ const rows=useIndex()?await indexedFaculty(input,offset,limit,signal):await database(signal).query(`SELECT ${facultyColumns} FROM ${facultyFrom}
  WHERE (cardinality($1::text[])=0 OR EXISTS(SELECT 1 FROM unnest($1::text[]) q WHERE strpos(lower(concat_ws(' ',f.payload->>'name',u.payload->>'name',u.payload->>'business_school',b.text_en)),lower(q))>0))
  AND ($2::text IS NULL OR strpos(lower(concat_ws(' ',u.payload->>'name',u.payload->>'business_school')),lower($2::text))>0)
  ORDER BY CASE WHEN EXISTS(SELECT 1 FROM unnest($1::text[]) q WHERE strpos(lower(f.payload->>'name'),lower(q))>0) THEN 0 ELSE 1 END,f.payload->>'name' OFFSET $3 LIMIT $4`,[input.queries,input.university??null,offset,limit+1]);
  return{faculty:(rows as ContextFaculty[]).slice(0,limit).map(f=>({...f,bio:bioExcerpt(f.bio,input.queries)})),has_more:rows.length>limit,next_offset:rows.length>limit?offset+limit:null,scope:'Names, university and stored English biographies only. For research interests, search_research can find evidence beyond Bio wording. Use get_faculty for complete stored Bio.'};
 }
 export async function getResearch(id:string,signal?:AbortSignal){
- const rows=await database(signal).query(`${paperCte}, selected AS (SELECT * FROM papers WHERE id=$1 OR source_id=$1 OR lower(regexp_replace(COALESCE(doi,''),'^https?://(dx\\.)?doi.org/','','i'))=lower(regexp_replace($1,'^https?://(dx\\.)?doi.org/','','i')) ORDER BY length(COALESCE(abstract,'')) DESC LIMIT 1)
+ const indexed=useIndex()?await indexedDetail(id,signal):null;
+ const rows=indexed?.papers??await database(signal).query(`${paperCte}, selected AS (SELECT * FROM papers WHERE id=$1 OR source_id=$1 OR lower(regexp_replace(COALESCE(doi,''),'^https?://(dx\\.)?doi.org/','','i'))=lower(regexp_replace($1,'^https?://(dx\\.)?doi.org/','','i')) ORDER BY length(COALESCE(abstract,'')) DESC LIMIT 1)
  SELECT ${paperColumns} FROM selected p`,[id]);
  const papers=(rows as ContextPaper[]).map(p=>compactPaper(p,10000));
- return{papers,faculty:await linkedFaculty(papers.flatMap(p=>p.faculty_ids),signal),scope:'Stored metadata and abstract only, not the full article. Missing abstracts or author links must not be inferred.'};
+ return{papers,faculty:indexed?.faculty??await linkedFaculty(papers.flatMap(p=>p.faculty_ids),signal),scope:'Stored metadata and abstract only, not the full article. Missing abstracts or author links must not be inferred.'};
 }
 export async function getFaculty(id:string,signal?:AbortSignal){
  const rows=await database(signal).query(`SELECT ${facultyColumns} FROM ${facultyFrom} WHERE f.faculty_id::text=$1 LIMIT 1`,[id]);
  return{faculty:(rows as ContextFaculty[]).map(f=>({...f,bio:f.bio?.slice(0,6000)??null})),scope:'Stored English biography and current roster affiliation. To see this person’s work, call search_research with their faculty_id.'};
 }
 export async function getDirectoryStats(signal?:AbortSignal){
- const rows=await database(signal).query(`SELECT (SELECT count(*)::integer FROM quant_mkt.directory_universities) AS universities,(SELECT count(*)::integer FROM quant_mkt.directory_faculty_records) AS faculty,(SELECT count(*)::integer FROM quant_mkt.journal_articles WHERE is_research) AS journal_papers`);
- return{...rows[0],scope:'Exact current directory and six-journal library counts. journal_papers is not the total number of papers across all faculty.'};
+ const rows=await database(signal).query(`SELECT (SELECT count(*)::integer FROM quant_mkt.directory_universities) AS universities,(SELECT count(*)::integer FROM quant_mkt.directory_faculty_records) AS faculty,(SELECT count(*)::integer FROM quant_mkt.journal_articles WHERE is_research) AS journal_papers,(SELECT count(*)::integer FROM quant_mkt.ssrn_works WHERE active AND id=representative) AS ssrn_posts`);
+ return{...rows[0],scope:'Directory, journal and SSRN counts. SSRN posts can overlap with publications. journal_papers is not the total number of papers across all faculty.'};
 }
 export const chatRepository={searchResearch,searchFaculty,getResearch,getFaculty,getDirectoryStats};
 export type ChatRepository=typeof chatRepository;

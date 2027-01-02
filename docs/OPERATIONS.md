@@ -58,10 +58,15 @@ Secret 값은 대화형 입력창에 넣는다. CLI 배포는 실제 서비스 �
 
 | 작업 | 파일 | 일정: Asia/Seoul | 범위 |
 | --- | --- | --- | --- |
-| 교수 OpenAlex | `.github/workflows/monthly-openalex.yml` | 매월 1일 09:17 | Neon의 기존 교수 전체 출판 연구·키워드 갱신 |
-| 저널 라이브러리 | `.github/workflows/monthly-journals.yml` | 매월 1일 09:37 | 최근 달력 3개월 Crossref → OpenAlex → 교수 연결 → Neon |
+| 통합 실행 | `.github/workflows/monthly-copilot.yml` | 매월 1일 09:17 | 각 단계 성공 후 다음 단계 실행 |
+| 교수 OpenAlex | `monthly-openalex.yml` | 1단계 | 교수별 출판 연구·키워드 |
+| 저널 | `monthly-journals.yml` | 2단계 | 최근 달력 3개월 Crossref → OpenAlex → 교수 연결 |
+| SSRN | `monthly-ssrn.yml` | 3단계 | 6개 주제와 교수 논문, 버전·출판본 매칭, 최초 게시 연도 |
+| Copilot | 통합 실행의 copilot 작업 | 4단계 | 활성 대표본, 검색 인덱스, 변경분 BGE-M3, 검증 |
 
-UTC cron은 각각 `17 0 1 * *`, `37 0 1 * *`다. 실제 시작은 GitHub 사정에 따라 지연될 수 있다. 두 작업 모두 수동 `workflow_dispatch`, 작업별 동시 실행 제한, Secret 검사, 규칙 테스트, 상태 보고서와 14일 artifact를 제공한다. 긴 수집은 웹 요청/Worker에서 실행하지 않는다.
+예약은 UTC `17 0 1 * *` 한 곳에서 관리한다. 원본별 수동 실행은 해당 원본만 갱신한다. 기존 Neon 기준으로 검색과 임베딩만 재개할 때는 Monthly Research Copilot refresh에서 `index_only`를 선택한다. 원본 하나가 실패하면 이전 단계의 원본 변경은 유지되고 검색 갱신은 건너뛴다. 임베딩 실패 시 검색 테이블과 저장된 벡터는 유지된다.
+
+Actions에 기존 `OPENALEX_API_KEY`, `DATABASE_URL_DIRECT` 또는 `DATABASE_URL`과 함께 `CF_ACCOUNT_ID`(Variable 또는 Secret), Workers AI 실행 권한의 `CLOUDFLARE_API_TOKEN`(Secret)이 필요하다. Worker의 Gateway 토큰을 자동으로 읽지 않는다.
 
 교수 갱신은 Neon 기준선을 가져와 수집 후 연구 관련 JSON 필드만 병합한다. 교수 집합 변경, 기존 논문의 0건 전환·급감, 전체 연결의 20% 이상 감소는 import 전에 중단한다. 정당한 감소는 보고서를 검토한 뒤 수동 실행의 `allow_large_drop`을 사용한다.
 

@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { MockLanguageModelV4 } from 'ai/test';
-await build({entryPoints:['src/lib/chat-gateway.ts','src/lib/chat-model-request.ts','src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['src/lib/chat-evidence.ts','src/lib/chat-embedding.ts','src/lib/chat-gateway.ts','src/lib/chat-model-request.ts','src/lib/chat-diagnostics.ts','src/lib/chat-provider.ts','src/lib/chat-context.ts','src/lib/chat-origin.ts','src/lib/chat-models.ts','src/lib/chat-tools.ts','src/lib/chat-agent.ts','src/lib/chat-events.ts','src/lib/chat-history.ts','src/app/api/chat/route.ts','src/app/api/chat/models/route.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outbase:'src',outdir:'.next/chat-tests',outExtension:{'.js':'.mjs'}});
 const moduleFor=name=>import(pathToFileURL(path.resolve('.next/chat-tests/'+name+'.mjs')));
 const {ChatError,providerHeaders,checkProviderResponse,requestWithRetry}=await moduleFor('lib/chat-provider');
 const {bioExcerpt,recentDateRange,chatRepository}=await moduleFor('lib/chat-context');
@@ -15,6 +15,8 @@ const {readSse,ChatConnectionError}=await moduleFor('lib/chat-events');
 const {ChatDiagnostics,chatFailure}=await moduleFor('lib/chat-diagnostics');
 const {requestModel}=await moduleFor('lib/chat-model-request');
 const {chatConversation}=await moduleFor('lib/chat-history');
+process.env.COPILOT_AGENT_MODE='integrated';
+process.env.COPILOT_SEARCH_MODE='keyword';
 const marker='test-key-not-a-real-secret';
 assert(isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:3000'}}),true));
 assert(!isAllowedChatOrigin(new Request('http://127.0.0.1:3000/api/chat',{headers:{Origin:'http://localhost:4000'}}),true));
@@ -43,6 +45,23 @@ const facultyId='11111111-1111-4111-8111-111111111111';
 const person={id:facultyId,name:'Example Researcher',university:'Example University',rank:'Professor',bio:'Research on consumer choice and experiments.'};
 const paper={id:'journal:one',title:'Language models and consumer choice',abstract:'A randomized field experiment on a platform.',journal:'Journal of Marketing Research',year:2025,publication_date:'2025-05-01',url:'https://doi.org/10.1234/example',doi:'10.1234/example',faculty_ids:[facultyId],keywords:[{id:'kw1',name:'consumer choice'}]};
 const searchInput={queries:['language models'],faculty_ids:null,from_date:null,to_date:null,journal:null,offset:0,limit:8};
+const {turnRetrieval}=await moduleFor('lib/chat-embedding');
+{
+ const oldIndex=process.env.COPILOT_SEARCH_INDEX, oldMode=process.env.COPILOT_SEARCH_MODE;
+ process.env.COPILOT_SEARCH_INDEX='1';process.env.COPILOT_SEARCH_MODE='rrf';
+ let calls=0;
+ const rank=turnRetrieval('광고',async q=>{assert.equal(q,'광고');calls++;return Array(1024).fill(0.03125)});
+ assert.equal(rank([]),undefined);assert.equal(calls,0);
+ const [first,next]=await Promise.all([rank(['ads']),rank(['advertising'])]);
+ assert.equal(first.mode,'rrf');assert.equal(first,next);assert.equal(calls,1);
+ for(const fail of [async()=>[1],async()=>Array(1024).fill(0),async()=>{throw Error('quota')}])
+   assert.equal(await turnRetrieval('ads',fail)(['ads']),undefined);
+ process.env.COPILOT_SEARCH_MODE='keyword';
+ assert.equal(rank(['ads']),undefined);
+ for(const [k,v] of Object.entries({COPILOT_SEARCH_INDEX:oldIndex,COPILOT_SEARCH_MODE:oldMode})){
+   if(v===undefined)delete process.env[k];else process.env[k]=v;
+ }
+}
 const repoCalls=[];
 const repository={
  searchResearch:async input=>{repoCalls.push(input);return{papers:input.queries.includes('nothing')?[]:[paper],faculty:[person],has_more:false,next_offset:null};},
@@ -50,11 +69,52 @@ const repository={
  getResearch:async id=>({papers:id===paper.id?[{...paper,abstract:paper.abstract+' More detail.'}]:[],faculty:[person]}),
  getFaculty:async()=>({faculty:[person]}),getDirectoryStats:async()=>({universities:35,faculty:331,journal_papers:1631}),
 };
+{
+ const {checkPapers,reusableEvidence,normalizeText}=await moduleFor('lib/chat-evidence');
+ assert.equal(normalizeText('  Ａnna  Tuchman  '),'Anna Tuchman');
+ const rows=[paper,paper,{...paper,id:'b',url:'javascript:alert(1)'},{...paper,id:'c',publication_date:'2023-01-02'},
+   {...paper,id:'d',journal:'Econometrica'},{...paper,id:'e',faculty_ids:['unknown']},{...paper,id:'f',title:'  '}];
+ const constraints={...searchInput,from_date:'2025-01-01',to_date:'2025-12-31',journal:'Marketing',faculty_ids:[facultyId]};
+ const checked=checkPapers({papers:rows,faculty:[person]},constraints);
+ assert.equal(checked.papers.length,1);
+ assert.deepEqual(checked.excluded,{duplicate:1,invalid_source:2,date:1,journal:1,faculty:1});
+ const meta=checkPapers({papers:[{...paper,abstract:null}],faculty:[]});
+ assert.equal(meta.papers[0].evidence_level,'metadata');
+ assert.deepEqual(meta.papers[0].faculty_ids,[]);
+ assert.equal(checkPapers({papers:[],faculty:[]}).evidence_status,'empty');
+ assert.equal(checkPapers({papers:[{...paper,url:'https://secret@example.com'}],faculty:[]}).evidence_status,'invalid');
+ const profile={toolName:'search_faculty',output:{faculty:[person]}};
+ const rejected={toolName:'search_research',output:{error:'invalid_date'}};
+ const empty={toolName:'search_research',output:{papers:[]}};
+ for(const invalid of [rejected,empty,{toolName:'search_research',output:{papers:[paper]}},{toolName:'search_research',output:{error:'search_timeout'}}]){
+   assert.equal(reusableEvidence([profile,invalid]),false);
+   assert.equal(reusableEvidence([profile,invalid,{toolName:'search_research',output:checked}]),true);
+ }
+ assert.equal(reusableEvidence([{toolName:'get_directory_stats',output:{universities:35,faculty:331,journal_papers:0}}]),true);
+ const guard=createAgentTools({question:'papers',store:new EvidenceStore(),repository:{
+  ...repository,searchResearch:async()=>({papers:rows,faculty:[person]})}});
+ assert.equal((await guard.run('search_research',constraints)).papers.length,1);
+ assert.equal(guard.store.papers.size,1);
+ assert.equal((await guard.run('search_research',{...constraints,from_date:'2026-01-01'})).error,'invalid_date_range');
+}
 const store=new EvidenceStore();const suite=createAgentTools({question:'최근 3년간 연구',store,repository});
 const searched=await suite.run('search_research',searchInput);assert.equal(searched.papers[0].ref,'P1');assert(repoCalls[0].from_date);assert(repoCalls[0].to_date);
 await suite.run('search_research',searchInput);assert.equal(repoCalls.length,1);
 const detail=await suite.run('get_research',{research_id:'P1'});assert(detail.papers[0].abstract.includes('More detail'));assert.equal(detail.papers[0].ref,'P1');
 const duplicate=store.register({papers:[{...paper,id:'faculty:alias',doi:null}],faculty:[person]});assert.equal(duplicate.papers[0].ref,'P1');assert.equal(store.papers.size,1);
+const indexedStore=new EvidenceStore();
+const distinctWorks=indexedStore.register({papers:[{...paper,id:'oa:W1',doi:null},{...paper,id:'oa:W2',doi:null}]});
+assert.deepEqual(distinctWorks.papers.map(p=>p.ref),['P1','P2']);
+assert.equal(indexedStore.finalize(paper.title).papers.length,0);
+assert.equal(indexedStore.finalize('[P1, P2, P1, P999]').text,'[P1] [P2]');
+assert.equal(store.finalize(paper.title).text,paper.title+' [P1]');
+assert.equal(store.finalize('Language models').papers.length,0);
+assert.equal(store.finalize(paper.title+' [P1]').text,paper.title+' [P1]');
+const versions=new EvidenceStore();
+versions.register({papers:[{...paper,id:'ssrn:W3',journal:'SSRN',doi:null},{...paper,id:'ssrn:W4',journal:'SSRN',doi:null},{...paper,id:'ssrn:W5',url:'javascript:bad'}]});
+assert.equal(versions.finalize(paper.title).papers.length,0);
+assert.deepEqual(versions.finalize('[P1,P2,P3]').papers.map(p=>p.ref),['P1','P2']);
+assert.equal(versions.finalize('[P3]').text,'');
 const final=store.finalize('**Example Researcher** uses experiments [P1] [P999]');assert.deepEqual(final.facultyIds,[facultyId]);assert.equal(final.papers.length,1);assert(!final.text.includes('[P999]'));
 assert.equal((await suite.run('search_research',{...searchInput,from_date:'2025-02-31'})).error,'invalid_date');
 assert.equal((await suite.run('unknown',{})).error,'unknown_tool');
@@ -95,6 +155,34 @@ const short=await runResearchAgent({connection:{provider:'gemini',model:'test',a
 const interrupted=new MockLanguageModelV4({doStream:async()=>modelResult(textParts('unfinished'),'interrupted')});
 await assert.rejects(()=>runResearchAgent({connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'question'}],repository,model:interrupted,emit:()=>{}}),e=>e.status===502);
 console.log('Agent independently batches lookups, retries an empty search and streams a final answer; simple questions stop after one lookup; final step and interruption handling are enforced.');
+
+// The planner may revise an empty search. Only the writer can emit an answer.
+for(const revise of [false,true]){
+ let plans=0,writes=0;
+ const visible=[];
+ const planner=new MockLanguageModelV4({doStream:async input=>{
+  assert.equal(input.toolChoice.type,'required');
+  assert(JSON.stringify(input.prompt).includes('Search Agent'));
+  plans++;
+  const args=revise&&plans===1?{...searchInput,queries:['nothing']}:searchInput;
+  return modelResult([...textParts('planner-only'),toolPart('search_research',args,'lookup-'+plans)],'tool-calls');
+ }});
+ const writer=new MockLanguageModelV4({doStream:async input=>{
+  writes++;
+  assert(!input.tools?.length);
+  const prompt=JSON.stringify(input.prompt);
+  assert(prompt.includes('Answer Agent')&&prompt.includes(paper.title)&&prompt.includes('P1'));
+  assert(!prompt.includes('planner-only')&&!prompt.includes('lookup-1'));
+  return modelResult(textParts('Consumer choice experiment [P1].'));
+ }});
+ const result=await runResearchAgent({split:true,model:planner,answerModel:writer,repository,
+  connection:{provider:'gemini',model:'test',apiKey:marker},conversation:[{role:'user',content:'Find papers'}],
+  emit:e=>visible.push(e)});
+ assert.equal(plans,revise?2:1);assert.equal(writes,1);
+ assert.equal(result.papers[0].id,paper.id);
+ assert(!JSON.stringify(visible).includes('planner-only'));
+}
+console.log('Separate search and answer roles, empty lookup recovery and citation transfer passed.');
 
 // Test actual provider adapters against native tool-call SSE fixtures.
 function nativeSse(frames){const bytes=new TextEncoder().encode(frames.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join(''));return new Response(new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=11)c.enqueue(bytes.slice(i,i+11));c.close();}}),{headers:{'Content-Type':'text/event-stream'}});}
@@ -336,7 +424,7 @@ console.log('Summary logs, exactly one pre-response retry, identical Gemini payl
      if(scenario==='second_failure')return new Response('',{status:503});
      return nativeSse([frame('Related research [P1].')]);
     };
-    const run=()=>runResearchAgent({connection,siteDefault:scenario!=='personal',conversation:[{role:'user',content:marker}],
+    const run=()=>runResearchAgent({split:true,connection,siteDefault:scenario!=='personal',conversation:[{role:'user',content:marker}],
      diagnostics:new ChatDiagnostics('gemini',e=>logs.push(e)),emit:e=>events.push(e),
      repository:{...repository,searchResearch:async input=>{searches++;return repository.searchResearch(input);}}});
     if(scenario==='recover'){

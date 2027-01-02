@@ -1,0 +1,59 @@
+name: Monthly Research Copilot refresh
+on:
+  schedule:
+    - cron: '17 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      index_only:
+        description: 'Rebuild from existing Neon data without fetching upstream sources'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: copilot-production-refresh
+  cancel-in-progress: false
+jobs:
+  faculty:
+    if: ${{ !inputs.index_only }}
+    uses: ./.github/workflows/monthly-openalex.yml
+    secrets: inherit
+  journals:
+    needs: faculty
+    uses: ./.github/workflows/monthly-journals.yml
+    secrets: inherit
+  ssrn:
+    needs: journals
+    uses: ./.github/workflows/monthly-ssrn.yml
+    secrets: inherit
+  copilot:
+    needs: [faculty, journals, ssrn]
+    if: ${{ !cancelled() && (inputs.index_only || needs.ssrn.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Reconcile faculty, journals and active SSRN versions
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          python scripts/neon_db.py db/migrations/010_copilot_search.sql
+          python scripts/neon_db.py db/refresh_copilot_search.sql
+          python scripts/neon_db.py db/checks/copilot_search.sql
+      - name: Embed new and changed papers and verify coverage
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID || secrets.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CF_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Set CF_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Workers AI"; exit 1; }
+          python -u scripts/embed_copilot.py --execute
+          python scripts/neon_db.py db/checks/copilot_embeddings.sql

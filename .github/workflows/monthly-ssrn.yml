@@ -1,8 +1,6 @@
 name: Monthly SSRN refresh
 on:
-  schedule:
-    # After the faculty and journal refresh windows, 12:17 KST
-    - cron: '17 3 1 * *'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

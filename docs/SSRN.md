@@ -4,7 +4,7 @@ Research → SSRN uses OpenAlex works with any location in S4210172589, dated fr
 
 Each sync queries the public Crossref REST API only for SSRN DOIs absent from quant_mkt.ssrn_crossref_dates. No Crossref key is required. A successful lookup without a posted year is cached as NULL, including a DOI absent from the result set. Later corrections to known DOIs are not automatically fetched. Transport failures abort the import before database writes. The initial schema and year migration run in the same transaction as the snapshot.
 
-The monthly workflow runs at 03:17 UTC on the first day. It requires OPENALEX_API_KEY and DATABASE_URL_DIRECT or DATABASE_URL. It is independently scheduled after the other imports. It does not wait for them. A later full refresh reconciles any late publications.
+The monthly Copilot workflow calls this import after faculty and journal synchronization. See [operations](OPERATIONS.md) for scheduling and credentials. The indexed search uses one active representative per group. The SSRN filter preserves these versions even when a published paper is also indexed. Mixed searches prefer the indexed publication on matching DOI or OpenAlex identity. Embedding input for SSRN is capped at 6,000 UTF-8 bytes. Stored abstracts remain unchanged.
 
 Run from the repository root with Python 3.12 and psql installed.
 

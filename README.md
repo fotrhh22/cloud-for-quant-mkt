@@ -6,6 +6,8 @@
 - 저장소: https://github.com/fotrhh22/cloud-for-quant-mkt
 - 2026-12-14 Neon 확인: 대학 **35개**, 교수 **331명**, 영어 Bio **331명**, Research 저널 **6개**, 저널 연구 **1,631편**. 운영 데이터 갱신에 따라 수량은 달라질 수 있다.
 
+[Research Copilot 전체 아키텍처·단계별 계획·Neon 검증 결과](docs/COPILOT_ARCHITECTURE.md)
+
 ## 현재 기능
 
 | 탭 | 제공 기능 |
@@ -35,6 +37,8 @@ npm run dev
 | `DATABASE_URL_DIRECT` | 선택: 수집·SQL 적재 시 direct 연결 우선 사용 |
 | `GEMINI_API_KEY` | 기본 Gemini 채팅 및 별도 Bio 생성 배치 |
 | `GEMINI_CHAT_MODEL` | 선택: 기본 채팅 모델. 현재 코드 기본값 `gemini-3.1-flash-lite` |
+| `COPILOT_AGENT_MODE`, `GEMINI_ANSWER_MODEL` | 기본 `split`. 사이트 답변 모델은 기본 검색 모델과 동일하며 별도 지정 가능. 기존 방식은 `integrated` |
+| `COPILOT_SEARCH_INDEX`, `COPILOT_SEARCH_MODE` | 기본 `1`, `coverage`. 010 마이그레이션과 검색 데이터 갱신 필요. 미구축 DB는 인덱스 플래그를 0으로 설정 |
 | `CF_ACCOUNT_ID`, `CF_AI_GATEWAY_ID`, `CF_AIG_TOKEN` | 기본 및 개인 키 채팅 공통 [Cloudflare AI Gateway 설정](docs/RESEARCH_COPILOT.md#cloudflare-ai-gateway). 토큰은 Worker Secret에 저장 |
 | `OPENALEX_API_KEY` | 수집 작업용. 사이트 조회만 할 때는 불필요 |
 

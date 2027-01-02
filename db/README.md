@@ -69,3 +69,28 @@ node scripts/test_chat.mjs --live-db
 두 명령은 실제 Neon 읽기 검증을 포함한다. 스키마 생성/수집/데이터 import 검사가 아니다. `validate_profile_schema.py`와 `db/checks/`는 초기 구조용 별도 임시 PostgreSQL 검사이며 현재 웹 기능의 전체 회귀 테스트로 간주하지 않는다.
 
 데이터 포함·결측·이름 fallback·키워드 기준은 [데이터 파이프라인](../docs/DATA_PIPELINES.md)을 따른다.
+
+## Copilot 검색 전용 데이터
+
+[전체 설계와 검증 결과](../docs/COPILOT_ARCHITECTURE.md)를 참고한다. 검색 뷰 010은 SSRN 스키마 011과 012에 의존한다. 교수·Bio·저널·SSRN 원본을 적재한 후 아래 순서로 실행한다. 임베딩 저장과 검색 테이블 갱신은 순차 실행한다.
+
+```sh
+python3 scripts/neon_db.py db/migrations/010_copilot_search.sql
+python3 scripts/neon_db.py db/refresh_copilot_search.sql
+python3 scripts/neon_db.py db/checks/copilot_search.sql
+```
+
+재실행 시 두 번째와 세 번째 명령만 사용한다. 검색 원본 뷰와 서비스 테이블은 삭제하지 않는다. 누락, 식별자 충돌, 기존 연결 해제 또는 기존 논문의 키 변경으로 적재가 실패하면 원본 변경 이력을 검토한다. 스냅샷이 오래된 동안에는 `COPILOT_SEARCH_INDEX=0`으로 기존 조회를 유지한다.
+
+### Phase 5 · 논문 임베딩
+
+`CF_ACCOUNT_ID`를 환경변수로 지정하고 Workers AI 실행 권한이 있는 Wrangler 로그인 또는 `CLOUDFLARE_API_TOKEN`을 사용한다. 로컬 배치는 Workers AI REST API에 논문 제목, 초록, 정렬한 키워드명만 보낸다. 초록이나 키워드가 없으면 확보한 필드만 사용한다.
+
+```sh
+python3 scripts/embed_copilot.py
+python3 scripts/embed_copilot.py --batch 32 --execute
+python3 scripts/neon_db.py db/checks/copilot_embeddings.sql
+python3 scripts/check_copilot_vectors.py
+```
+
+첫 명령은 Neon에서 변경분만 계산한다. 두 번째는 과금 대상인 모델을 호출하고 최대 6개 배치씩 저장한다. 실패 시 같은 명령으로 재개한다. 커밋 전 중단된 묶음은 재호출될 수 있다. 모델 ID·입력 형식 버전·본문 해시가 일치하고 정상인 벡터는 건너뛴다. 세 번째는 읽기 전용 검사, 마지막은 질문 6개를 한 번에 임베딩하는 검색 표본 검사다. 스냅샷 갱신 시 제목·초록·키워드가 바뀌면 기존 벡터를 비운다. 이후 임베딩을 재실행하고 pending이 0인지 확인한다.

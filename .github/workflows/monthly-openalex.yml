@@ -1,9 +1,7 @@
 name: Monthly OpenAlex refresh
 
 on:
-  schedule:
-    # UTC 00:17 on the first day = 09:17 Asia/Seoul.
-    - cron: '17 0 1 * *'
+  workflow_call:
   workflow_dispatch:
     inputs:
       allow_large_drop:
